@@ -58,13 +58,13 @@ CrumbOff fixes that with one popup:
   databases, protected pages, and missing permissions are reported,
   never hidden.
 
-![CrumbOff popup in branded Google Chrome](tests/e2e/screenshots/chrome-popup-after-clean.png)
+![CrumbOff popup in branded Google Chrome](tests/e2e/screenshots/crumboff-popup.png)
 
-*Screenshot: the real toolbar popup in Google Chrome 159, after a verified clean (captured via GUI automation).*
+*Screenshot: the real toolbar popup in Google Chrome 159, after a verified clean (captured via GUI automation), cropped to the popup.*
 
-![CrumbOff settings page](tests/e2e/screenshots/options.png)
+![CrumbOff settings page](tests/e2e/screenshots/crumboff-options.png)
 
-*Screenshot: the real settings page, captured from Chromium during E2E tests.*
+*Screenshot: the real settings page, captured from Chromium during E2E tests, cropped to the settings cards.*
 
 ## How CrumbOff compares
 

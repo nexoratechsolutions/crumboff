@@ -29,6 +29,8 @@ tests/e2e/screenshots/*
 !tests/e2e/screenshots/firefox-probe2-after-type.png
 !tests/e2e/screenshots/mobile-popup.png
 !tests/e2e/screenshots/mobile-options.png
+!tests/e2e/screenshots/crumboff-popup.png
+!tests/e2e/screenshots/crumboff-options.png
 
 # Python (tests/e2e/*.py)
 __pycache__/
