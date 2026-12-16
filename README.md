@@ -115,8 +115,8 @@ Details: [Privacy](docs/PRIVACY.md) · [Security](SECURITY.md)
 | Microsoft Edge 159 | Verified end-to-end (Playwright E2E) |
 | Brave 159 | Verified end-to-end (Playwright E2E) |
 | Opera | Same Chromium MV3 package; not yet run |
-| Mozilla Firefox 162 (128+ supported) | Installs, lists, and renders its popup in real Firefox; Mozilla linter clean. Toolbar click-through cleaning is not yet automated (tooling limits, see [compatibility](docs/BROWSER_COMPATIBILITY.md)) |
-| Firefox for Android 128+ | Declared and lint-clean; responsive UI. No device run yet |
+| Mozilla Firefox 162 (142+ supported) | Installs, lists, and renders its popup in real Firefox; Mozilla linter clean. Toolbar click-through cleaning is not yet automated (tooling limits, see [compatibility](docs/BROWSER_COMPATIBILITY.md)) |
+| Firefox for Android 142+ | Declared and lint-clean; responsive UI. No device run yet |
 
 Not every browser exposes every capability. Where a browser cannot do
 something, CrumbOff says so in the popup instead of pretending.
@@ -174,7 +174,7 @@ Download: [crumboff-chrome.zip](https://github.com/nexoratechsolutions/crumboff/
 
 ### <img src="site/assets/logos/firefox.svg" width="24" alt="Firefox logo"> Firefox
 
-Works in Firefox 128+, loaded as a temporary add-on. Temporary add-ons
+Works in Firefox 142+, loaded as a temporary add-on. Temporary add-ons
 are removed when Firefox restarts, and nothing is installed
 automatically: you load it yourself in the steps below.
 

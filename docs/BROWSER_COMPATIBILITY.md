@@ -14,7 +14,7 @@ exceeds its evidence.
 | Microsoft Edge 159.0.4402.55 | Same MV3 build | Verified (E2E) | Verified (E2E) | `CRUMBOFF_BROWSER_BIN=/usr/bin/microsoft-edge node tests/e2e/run.mjs` |
 | Brave 159.1.101.63 | Same MV3 build | Verified (E2E) | Verified (E2E) | `CRUMBOFF_BROWSER_BIN=/usr/bin/brave-browser node tests/e2e/run.mjs` |
 | Mozilla Firefox 162.0.1 (desktop) | MV3, background page, gecko + gecko_android settings | Installed; popup page executes and renders in Firefox; toolbar click-through cleaning not automated (Marionette privileged-scope limits + synthetic-click unreliability) | Seeding verified; cleaning not driven in Firefox yet | `tests/e2e/firefox_check.py`, `firefox_gui_check.py`, `firefox_popup_probe2.py`; web-ext lint 0/0/0 |
-| Firefox for Android 128+ | Same Firefox build (`gecko_android`) | Supported (design): responsive popup, coarse-pointer targets | Supported (design) | No device/emulator run yet |
+| Firefox for Android 142+ | Same Firefox build (`gecko_android`) | Supported (design): responsive popup, coarse-pointer targets | Supported (design) | No device/emulator run yet |
 | Opera | Same MV3 build | Inferred (Chromium) | Inferred | Not installed in test env |
 
 ## API differences handled
@@ -26,7 +26,7 @@ exceeds its evidence.
 - **Host permission for cookies**: patterns are portless host patterns
   (`buildScopePattern`). Verified defect: port-bearing patterns appear
   granted in Chrome yet expose zero cookies.
-- **`scripting.executeScript({func})`**: Firefox 128+ declared minimum;
+- **`scripting.executeScript({func})`**: Firefox 142+ declared minimum;
   unavailable engines degrade to honest unsupported rows.
 - **Partitioned (CHIPS) cookies**: `partitionKey` removal where exposed
   (Chrome 120+); verified via fake-API tests; Firefox handling varies.
@@ -39,6 +39,6 @@ exceeds its evidence.
 ## Minimum versions
 
 Chrome-family: 116 (partitioned-cookie removal needs 120+). Firefox
-desktop and Android: 128 (`strict_min_version` in both gecko blocks).
+desktop and Android: 142 (`strict_min_version` in both gecko blocks).
 Firefox manifest declares `data_collection_permissions: ["none"]`
 (AMO requirement for new submissions) and id `crumboff@crumboff.dev`.
