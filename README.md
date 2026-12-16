@@ -145,14 +145,14 @@ a script injected into the active tab only. Every deletion is verified
 by re-reading browser state. Full detail:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Install without the extension stores
+## <img src="site/assets/icon.svg" width="24" alt=""> Install without the extension stores
 
 Download the latest release zip from GitHub Releases, unzip it, and load
 it into your browser. No store account or source build needed. (Store
 install via Chrome Web Store / Firefox Add-ons is coming soon; the
 packages are prepared but not yet submitted, see [docs/STORE.md](docs/STORE.md).)
 
-### Chrome / Chromium
+### <img src="site/assets/logos/chrome.svg" width="24" alt="Chrome logo"> Chrome / Chromium
 
 Works in Chrome, Brave, Edge and other Chromium browsers (Developer
 mode required). Nothing is installed automatically: you load the
@@ -172,7 +172,7 @@ Download: [crumboff-chrome.zip](https://github.com/nexoratechsolutions/crumboff/
 
 ---
 
-### Firefox
+### <img src="site/assets/logos/firefox.svg" width="24" alt="Firefox logo"> Firefox
 
 Works in Firefox 128+, loaded as a temporary add-on. Temporary add-ons
 are removed when Firefox restarts, and nothing is installed
