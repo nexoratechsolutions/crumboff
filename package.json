@@ -1,0 +1,22 @@
+{
+  "name": "crumboff",
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "CrumbOff: delete cookies and site data for one website only. Local-only, no telemetry.",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/unit/domain.test.mjs tests/unit/page-storage.test.mjs tests/unit/wasm-bridge.test.mjs tests/integration/cleaner.test.mjs tests/integration/background.test.mjs tests/integration/perf.test.mjs",
+    "test:e2e": "node tests/e2e/run.mjs && node tests/e2e/popup-interactions.mjs",
+    "benchmark": "node scripts/benchmark.mjs",
+    "lint:manifests": "node scripts/validate-manifests.mjs",
+    "lint": "node scripts/lint.mjs",
+    "verify": "node scripts/lint.mjs && node scripts/validate-manifests.mjs && node --test tests/unit/domain.test.mjs tests/unit/page-storage.test.mjs tests/unit/wasm-bridge.test.mjs tests/integration/cleaner.test.mjs tests/integration/background.test.mjs tests/integration/perf.test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}

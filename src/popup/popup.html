@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrumbOff</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body data-accent="amber">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="30" cy="34" r="21" fill="#E79B35"/><circle cx="48" cy="19" r="11" fill="#141210"/><circle cx="23" cy="30" r="3.2" fill="#2A2118"/><circle cx="36" cy="41" r="2.7" fill="#2A2118"/><circle cx="25" cy="44" r="2.2" fill="#2A2118"/><circle cx="54" cy="31" r="2.6" fill="#E79B35"/><circle cx="58" cy="24" r="1.7" fill="#E79B35"/><path d="M52 8l1.8 4.7L58.5 14.5l-4.7 1.8L52 21l-1.8-4.7-4.7-1.8 4.7-1.8L52 8z" fill="#D9B64A"/></svg>
+      </span>
+      <div class="brand-text">
+        <span class="brand-name">CrumbOff</span>
+        <span class="brand-tag">Leave no crumbs.</span>
+      </div>
+    </div>
+    <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Open settings">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h0a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h0a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v0a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+    </button>
+  </header>
+
+  <!-- MAIN VIEW -->
+  <main id="mainView">
+    <section id="siteCard" class="site-card" hidden>
+      <img id="siteFavicon" class="favicon" alt="" width="20" height="20" hidden>
+      <span id="siteAvatar" class="avatar" aria-hidden="true">?</span>
+      <div class="site-meta">
+        <div id="siteHost" class="site-host">-</div>
+        <div id="siteOrigin" class="site-origin">-</div>
+      </div>
+      <span id="siteTotal" class="site-total"></span>
+    </section>
+
+    <div id="stateBox" class="state-box" hidden>
+      <p id="stateTitle" class="state-title"></p>
+      <p id="stateBody" class="state-body"></p>
+    </div>
+
+    <div id="permBanner" class="perm-banner" hidden>
+      <p>CrumbOff needs permission to access cookies for this site. Nothing is sent anywhere: access stays on this device.</p>
+      <button id="grantBtn" class="btn btn-small btn-primary">Grant access</button>
+    </div>
+
+    <section id="scopeSection" hidden>
+      <div class="scope-switch" role="group" aria-label="Cleanup scope">
+        <button id="scopeOrigin" class="scope-btn" aria-pressed="true">This origin only</button>
+        <button id="scopeDomain" class="scope-btn" aria-pressed="false">Entire domain</button>
+      </div>
+      <div id="domainRow" class="domain-row" hidden>
+        <label for="domainInput">Domain</label>
+        <input id="domainInput" type="text" spellcheck="false" autocomplete="off">
+        <p class="hint">Cookies only: includes subdomains. Page storage stays on this origin.</p>
+      </div>
+    </section>
+
+    <section id="rowsSection" hidden>
+      <ul id="storageRows" class="rows"></ul>
+      <p id="rowsNote" class="hint"></p>
+      <div class="presets" role="group" aria-label="Cleanup presets">
+        <button class="btn btn-small preset-btn" data-preset="cookies" title="Select cookies only">Cookies only</button>
+        <button class="btn btn-small preset-btn" data-preset="quick" title="Select cookies + Local Storage">Quick clean</button>
+        <button class="btn btn-small preset-btn" data-preset="all" title="Select all six storage types">Everything</button>
+      </div>
+      <label class="auto-row">
+        <input type="checkbox" id="autoCleanToggle">
+        <span>Clean cookies when a tab on this site closes <em>(optional, asks permission first)</em></span>
+      </label>
+    </section>
+
+    <button id="cleanBtn" class="btn btn-primary btn-big" hidden>Clean this site</button>
+
+    <footer class="main-footer">
+      <span id="lastCleanup">No cleanup yet this session.</span>
+      <button id="openSettingsLink" class="link-btn">Settings</button>
+    </footer>
+  </main>
+
+  <!-- COOKIES VIEW -->
+  <main id="cookiesView" hidden>
+    <div class="view-head">
+      <button class="link-btn back-btn" data-back>← Back</button>
+      <h2>Cookies</h2>
+      <span id="cookieCountLabel" class="view-count"></span>
+    </div>
+    <p id="cookiesScopeLabel" class="hint"></p>
+    <input id="cookieSearch" class="search-input" type="search" placeholder="Search by name or domain" aria-label="Search cookies">
+    <div class="view-actions">
+      <button id="deleteSelectedCookies" class="btn btn-small" disabled>Delete selected</button>
+      <button id="deleteAllCookies" class="btn btn-small btn-danger-ghost">Delete all in scope</button>
+    </div>
+    <ul id="cookieList" class="entity-list"></ul>
+    <p id="cookiesEmpty" class="empty" hidden>No cookies matched this scope.</p>
+  </main>
+
+  <!-- LOCAL STORAGE VIEW -->
+  <main id="localView" hidden>
+    <div class="view-head">
+      <button class="link-btn back-btn" data-back>← Back</button>
+      <h2>Local Storage</h2>
+      <span id="localCountLabel" class="view-count"></span>
+    </div>
+    <p class="hint">Keys for this exact origin. Values stay on this device and are truncated for display.</p>
+    <div class="view-actions">
+      <button id="clearAllLocalBtn" class="btn btn-small btn-danger-ghost">Clear all keys</button>
+    </div>
+    <ul id="localList" class="entity-list"></ul>
+    <p id="localEmpty" class="empty" hidden>This origin has no Local Storage entries.</p>
+  </main>
+
+  <!-- CONFIRM MODAL -->
+  <div id="modalBackdrop" class="modal-backdrop" hidden>
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle">Confirm cleanup</h3>
+      <p id="modalBody"></p>
+      <div class="modal-actions">
+        <button id="modalCancel" class="btn btn-small">Cancel</button>
+        <button id="modalConfirm" class="btn btn-small btn-danger">Clean</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="busyBar" class="busy-bar" role="status" hidden><span class="spinner" aria-hidden="true"></span><span id="busyText">Working…</span></div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

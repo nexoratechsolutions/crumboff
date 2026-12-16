@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrumbOff: Settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header class="head">
+    <span class="logo" aria-hidden="true">
+      <svg width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="30" cy="34" r="21" fill="#E79B35"/><circle cx="48" cy="19" r="11" fill="#141210"/><circle cx="23" cy="30" r="3.2" fill="#2A2118"/><circle cx="36" cy="41" r="2.7" fill="#2A2118"/><circle cx="25" cy="44" r="2.2" fill="#2A2118"/><circle cx="54" cy="31" r="2.6" fill="#E79B35"/><circle cx="58" cy="24" r="1.7" fill="#E79B35"/><path d="M52 8l1.8 4.7L58.5 14.5l-4.7 1.8L52 21l-1.8-4.7-4.7-1.8 4.7-1.8L52 8z" fill="#D9B64A"/></svg>
+    </span>
+    <div>
+      <h1>CrumbOff</h1>
+      <p class="tagline">Leave no crumbs. Settings &amp; permissions.</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Cleanup</h2>
+      <fieldset>
+        <legend>Default scope when the popup opens</legend>
+        <label class="radio"><input type="radio" name="scope" value="origin"> <span><strong>This origin only.</strong> <em>Cookies for the exact host of the active tab.</em></span></label>
+        <label class="radio"><input type="radio" name="scope" value="domain"> <span><strong>Entire domain.</strong> <em>Cookies for the domain and all its subdomains. Page storage stays limited to the active origin, as browsers require.</em></span></label>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="confirmToggle"> <span><strong>Confirm before cleaning.</strong> <em>Ask before anything is deleted (recommended).</em></span></label>
+      <label class="check"><input type="checkbox" id="valuesToggle"> <span><strong>Show cookie values in the cookie manager.</strong> <em>Off by default. Values never leave this device either way.</em></span></label>
+    </section>
+
+    <section class="card">
+      <h2>Protected cookies</h2>
+      <p class="desc">Cookies you chose to keep (from the cookie manager's Keep button). Bulk cleanup skips these and tells you how many were kept. Deleting one cookie individually still works.</p>
+      <ul id="protectedList" class="perms"></ul>
+      <p id="protectedEmpty" class="note">No protected cookies yet.</p>
+    </section>
+
+    <section class="card">
+      <h2>Auto-clean on tab close</h2>
+      <p class="desc">Sites where cookies are cleaned automatically when a tab on that site closes. Opt-in per site from the popup. Cookies only; protected cookies are still kept.</p>
+      <ul id="autoCleanList" class="perms"></ul>
+      <p id="autoCleanEmpty" class="note">No auto-clean sites yet.</p>
+    </section>
+
+    <section class="card">
+      <h2>Cleanup history</h2>
+      <p class="desc">Local record of recent cleanups (site, time, types, result). No cookie values or page contents are stored. Keep at most 50 entries.</p>
+      <ul id="historyList" class="perms"></ul>
+      <p id="historyEmpty" class="note">No cleanups recorded yet.</p>
+      <button id="clearHistoryBtn" class="btnlike" type="button">Clear history</button>
+    </section>
+
+    <section class="card">
+      <h2>Appearance</h2>
+      <label class="field">Accent
+        <select id="accentSelect">
+          <option value="amber">Amber (cookie)</option>
+          <option value="honey">Honey</option>
+          <option value="ember">Ember</option>
+          <option value="sage">Sage</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>Permissions: why each one exists</h2>
+      <ul class="perms">
+        <li><strong>cookies</strong>: list and delete cookies for the site you choose, and verify deletion. Cookie values are only read if you enable “show cookie values” above.</li>
+        <li><strong>activeTab</strong>: know which tab you opened CrumbOff from, and only while you use it.</li>
+        <li><strong>scripting</strong>: clean and inspect storage in the tab you clicked CrumbOff from. Browsers only allow this in that active tab, which keeps other sites untouched.</li>
+        <li><strong>storage</strong>: save these settings and the time/scope of your last cleanup. Never cookie or storage contents.</li>
+        <li><strong>Host access (asked per-site, optional)</strong>: Chrome requires host permission before an extension may read a site's cookies. CrumbOff asks only for the current site (or domain, in domain mode) and only when you use the feature.</li>
+      </ul>
+      <p class="note">No analytics. No telemetry. No remote code. No network requests. Everything runs locally.</p>
+    </section>
+
+    <section class="card">
+      <h2>Honest limitations</h2>
+      <ul class="perms">
+        <li>Browser-internal pages (chrome://, about:, extension pages, the Chrome Web Store, PDF viewer) cannot be cleaned by any extension. CrumbOff tells you instead of pretending otherwise.</li>
+        <li>Some cookies are tied to a specific embedding site (partitioned cookies). They are removed where your browser supports it (Chrome 120 and later); support varies in Firefox.</li>
+        <li>Private windows: your browser decides whether extensions may run there. Page storage may be unavailable in private tabs.</li>
+      </ul>
+    </section>
+
+    <p id="savedNote" class="saved" aria-live="polite"></p>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

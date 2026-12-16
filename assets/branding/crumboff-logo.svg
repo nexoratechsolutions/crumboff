@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 170" role="img" aria-label="CrumbOff: Leave no crumbs. Clear every trace.">
+  <title>CrumbOff logo (dark background)</title>
+  <rect x="0" y="0" width="640" height="170" rx="24" fill="#141210"/>
+  <g transform="translate(28 30) scale(1.72)">
+    <defs>
+      <mask id="wm-bite">
+        <circle cx="30" cy="34" r="21" fill="#fff"/>
+        <circle cx="48" cy="19" r="11" fill="#000"/>
+      </mask>
+    </defs>
+    <circle cx="30" cy="34" r="21" fill="#E79B35" mask="url(#wm-bite)"/>
+    <circle cx="23" cy="30" r="3.2" fill="#2A2118"/>
+    <circle cx="36" cy="41" r="2.7" fill="#2A2118"/>
+    <circle cx="25" cy="44" r="2.2" fill="#2A2118"/>
+    <circle cx="34" cy="27" r="2.4" fill="#2A2118"/>
+    <circle cx="54" cy="31" r="2.6" fill="#E79B35"/>
+    <circle cx="58" cy="24" r="1.7" fill="#E79B35"/>
+    <path d="M52 8l1.8 4.7L58.5 14.5l-4.7 1.8L52 21l-1.8-4.7-4.7-1.8 4.7-1.8L52 8z" fill="#D9B64A"/>
+  </g>
+  <text x="172" y="88" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="52" font-weight="700" fill="#F4ECDB" letter-spacing="-0.5">CrumbOff</text>
+  <text x="174" y="124" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="19" fill="#B8AB93">Leave no crumbs. Clear every trace.</text>
+</svg>

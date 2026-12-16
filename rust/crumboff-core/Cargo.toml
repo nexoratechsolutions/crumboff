@@ -1,0 +1,15 @@
+[package]
+name = "crumboff-core"
+version = "1.0.0"
+edition = "2021"
+description = "Pure domain/cookie-scope logic for CrumbOff. Mirrors src/shared/domain.js; used via WASM only where benchmarks justify it."
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

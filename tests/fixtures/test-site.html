@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CrumbOff E2E fixture</title></head>
+<body>
+<h1>fixture</h1>
+<script>
+(function () {
+  localStorage.setItem("cart", JSON.stringify([{ id: 1, qty: 2 }]));
+  localStorage.setItem("token", "fixture-token-do-not-leak");
+  sessionStorage.setItem("wizard-step", "2");
+  document.cookie = "visible=1; path=/";
+  var idbReady = new Promise(function (resolve) {
+    var req = indexedDB.open("crumboff-test-db", 1);
+    req.onupgradeneeded = function () { req.result.createObjectStore("items", { keyPath: "id" }); };
+    req.onsuccess = function () {
+      var tx = req.result.transaction("items", "readwrite");
+      tx.objectStore("items").put({ id: "a", v: 1 });
+      tx.oncomplete = function () { req.result.close(); resolve(true); };
+      tx.onerror = function () { resolve(false); };
+    };
+    req.onerror = function () { resolve(false); };
+  });
+  var cacheReady = (typeof caches !== "undefined")
+    ? caches.open("page-cache").then(function (c) {
+        return c.put("/seeded", new Response("seeded"));
+      }).then(function () { return true; }, function () { return false; })
+    : Promise.resolve(false); // Cache Storage requires a secure context
+  var swReady = ("serviceWorker" in navigator)
+    ? navigator.serviceWorker.register("/sw.js").then(function () { return true; }, function () { return false; })
+    : Promise.resolve(false);
+  // Helpers for the blocked-connection E2E case: hold an IDB connection open
+  // (like many real apps), then release it.
+  window.__holdIdb = function (name) {
+    return new Promise(function (resolve) {
+      var req = indexedDB.open(name, 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore("s"); };
+      req.onsuccess = function () { window.__heldConn = req.result; resolve(true); };
+      req.onerror = function () { resolve(false); };
+    });
+  };
+  window.__releaseIdb = function () {
+    if (window.__heldConn) { window.__heldConn.close(); window.__heldConn = null; }
+  };
+  window.__fixtureReady = Promise.all([idbReady, cacheReady, swReady]).then(function (r) {
+    window.__seeded = { idb: r[0], cache: r[1], sw: r[2] };
+    return window.__seeded;
+  });
+})();
+</script>
+</body>
+</html>

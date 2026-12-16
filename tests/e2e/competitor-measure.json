@@ -1,0 +1,232 @@
+{
+  "measuredAt": "2026-12-15T20:28:52.994Z",
+  "method": "Same Chromium (Playwright build), same VPS, sequential runs. Idle RSS = sum VmRSS of processes with this profile in cmdline after 4s idle, minus empty-profile baseline. Popup time = goto chrome-extension popup to settled (+400ms).",
+  "baselineIdleRssKiB": 933360,
+  "results": [
+    {
+      "name": "CrumbOff (this project)",
+      "source": "dist/chrome (local build)",
+      "unpackedKiB": 107,
+      "manifestVersion": 3,
+      "permissions": [
+        "cookies",
+        "storage",
+        "scripting",
+        "activeTab"
+      ],
+      "optionalPermissions": [
+        "tabs"
+      ],
+      "hostPermissions": [],
+      "idleRssDeltaKiB": 170424,
+      "idleRssKiB": 1103784,
+      "popupHeapKiB": 1169,
+      "swReadyMs": 146,
+      "popupMs": 430,
+      "popupError": null
+    },
+    {
+      "name": "Cookie AutoDelete",
+      "id": "kceglpglilklghkgofolieongaolnaob",
+      "source": "Chrome Web Store CRX (clients2.google.com)",
+      "unpackedKiB": 132,
+      "manifestVersion": 3,
+      "permissions": [
+        "storage",
+        "cookies",
+        "contextMenus",
+        "notifications",
+        "contentSettings"
+      ],
+      "optionalPermissions": [
+        "browsingData"
+      ],
+      "hostPermissions": [
+        "*://*/*"
+      ],
+      "idleRssDeltaKiB": 137880,
+      "idleRssKiB": 1071240,
+      "popupHeapKiB": null,
+      "swReadyMs": 137,
+      "popupMs": null,
+      "popupError": null,
+      "measured": true
+    },
+    {
+      "name": "Cookie-Editor (moustachauve)",
+      "id": "hlkenndednhfkekhgcdicdfddnkalmdm",
+      "source": "Chrome Web Store CRX (clients2.google.com)",
+      "unpackedKiB": 821,
+      "manifestVersion": 3,
+      "permissions": [
+        "cookies",
+        "tabs",
+        "storage",
+        "sidePanel"
+      ],
+      "optionalPermissions": [],
+      "hostPermissions": [],
+      "idleRssDeltaKiB": 208904,
+      "idleRssKiB": 1142264,
+      "popupHeapKiB": 1368,
+      "swReadyMs": 136,
+      "popupMs": 593,
+      "popupError": null,
+      "measured": true
+    },
+    {
+      "name": "EditThisCookie V3",
+      "id": "ojfebgpkimhlhcblbalbfjblapadhbol",
+      "source": "Chrome Web Store CRX (clients2.google.com)",
+      "unpackedKiB": 1895,
+      "manifestVersion": 3,
+      "permissions": [
+        "tabs",
+        "cookies",
+        "contextMenus",
+        "unlimitedStorage",
+        "storage",
+        "clipboardWrite"
+      ],
+      "optionalPermissions": [],
+      "hostPermissions": [
+        "<all_urls>"
+      ],
+      "idleRssDeltaKiB": 217740,
+      "idleRssKiB": 1151100,
+      "popupHeapKiB": 5916,
+      "swReadyMs": 157,
+      "popupMs": 474,
+      "popupError": null,
+      "measured": true
+    },
+    {
+      "name": "Cookie Editor Pro",
+      "id": "dhdfnoenjedcedipmdoeibpnmpojjpce",
+      "source": "Chrome Web Store CRX (clients2.google.com)",
+      "unpackedKiB": 1482,
+      "manifestVersion": 3,
+      "permissions": [
+        "cookies",
+        "storage",
+        "tabs",
+        "notifications"
+      ],
+      "optionalPermissions": [],
+      "hostPermissions": [
+        "<all_urls>"
+      ],
+      "idleRssDeltaKiB": 183224,
+      "idleRssKiB": 1116584,
+      "popupHeapKiB": 2384,
+      "swReadyMs": 161,
+      "popupMs": 433,
+      "popupError": null,
+      "measured": true
+    },
+    {
+      "name": "Click&Clean",
+      "id": "ghgabhipcejejjmhhchfonmamedcbeod",
+      "source": "Chrome Web Store CRX (clients2.google.com)",
+      "unpackedKiB": 663,
+      "manifestVersion": 3,
+      "permissions": [
+        "tabs",
+        "browsingData",
+        "history",
+        "cookies",
+        "scripting",
+        "storage",
+        "contextMenus"
+      ],
+      "optionalPermissions": [],
+      "hostPermissions": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "idleRssDeltaKiB": 669720,
+      "idleRssKiB": 1603080,
+      "popupHeapKiB": 1104,
+      "swReadyMs": 150,
+      "popupMs": 435,
+      "popupError": null,
+      "measured": true
+    },
+    {
+      "name": "Clear Cache",
+      "id": "cppjkneekbjaeellbfkmgnhonkkjfpdn",
+      "source": "Chrome Web Store CRX (clients2.google.com)",
+      "unpackedKiB": 1724,
+      "manifestVersion": 3,
+      "permissions": [
+        "alarms",
+        "activeTab",
+        "browsingData",
+        "declarativeNetRequestWithHostAccess",
+        "offscreen",
+        "storage",
+        "scripting"
+      ],
+      "optionalPermissions": [
+        "tabs",
+        "idle"
+      ],
+      "hostPermissions": [],
+      "idleRssDeltaKiB": 184780,
+      "idleRssKiB": 1118140,
+      "popupHeapKiB": null,
+      "swReadyMs": 134,
+      "popupMs": null,
+      "popupError": null,
+      "measured": true
+    },
+    {
+      "name": "Site Data Cleaner",
+      "id": "efopjglpcbejjeibamafofiodhhkjcle",
+      "source": "Chrome Web Store CRX (clients2.google.com)",
+      "unpackedKiB": 418,
+      "manifestVersion": 3,
+      "permissions": [
+        "browsingData",
+        "contextMenus",
+        "notifications",
+        "storage",
+        "tabs"
+      ],
+      "optionalPermissions": [],
+      "hostPermissions": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "idleRssDeltaKiB": 188868,
+      "idleRssKiB": 1122228,
+      "popupHeapKiB": 1223,
+      "swReadyMs": 155,
+      "popupMs": 447,
+      "popupError": null,
+      "measured": true
+    },
+    {
+      "name": "Clear Site Data",
+      "id": "aihgofjefdlhpnmeakpnjjeajofpcbhj",
+      "source": "Chrome Web Store CRX (clients2.google.com)",
+      "unpackedKiB": 19,
+      "manifestVersion": 3,
+      "permissions": [
+        "storage",
+        "browsingData",
+        "scripting",
+        "activeTab"
+      ],
+      "optionalPermissions": [],
+      "hostPermissions": [],
+      "idleRssDeltaKiB": 8404,
+      "idleRssKiB": 941764,
+      "popupHeapKiB": null,
+      "swReadyMs": null,
+      "popupMs": null,
+      "popupError": null,
+      "measured": true
+    }
+  ]
+}

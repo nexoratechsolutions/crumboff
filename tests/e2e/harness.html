@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CrumbOff E2E harness (test-only)</title></head>
+<body>
+<p>E2E harness: exposes the real cleaner core inside the extension context so
+Playwright can drive it against real tabs with only tab resolution stubbed
+by URL lookup. Copied next to the built extension only for local E2E runs;
+never shipped in release packages.</p>
+<script type="module" src="harness.js"></script>
+</body>
+</html>

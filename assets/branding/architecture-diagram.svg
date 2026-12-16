@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 300" role="img" aria-label="CrumbOff architecture: popup reads active tab, lists cookies via cookies API, inspects and cleans page storage in the active tab only, verifies and reports per type.">
+  <title>CrumbOff architecture</title>
+  <rect x="0" y="0" width="980" height="300" rx="18" fill="#141210"/>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#E79B35"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="24" y="104" width="168" height="92" rx="14" fill="#1C1915" stroke="#453D31"/>
+    <text x="108" y="142" text-anchor="middle" font-size="19" font-weight="700" fill="#F4ECDB">Popup</text>
+    <text x="108" y="166" text-anchor="middle" font-size="13" fill="#B8AB93">you click, you confirm</text>
+
+    <rect x="252" y="104" width="168" height="92" rx="14" fill="#1C1915" stroke="#453D31"/>
+    <text x="336" y="142" text-anchor="middle" font-size="19" font-weight="700" fill="#F4ECDB">Domain logic</text>
+    <text x="336" y="166" text-anchor="middle" font-size="13" fill="#B8AB93">pure JS, scope rules</text>
+
+    <rect x="480" y="30" width="210" height="80" rx="14" fill="#1C1915" stroke="#453D31"/>
+    <text x="585" y="66" text-anchor="middle" font-size="18" font-weight="700" fill="#F4ECDB">cookies API</text>
+    <text x="585" y="90" text-anchor="middle" font-size="13" fill="#B8AB93">list, delete, re-read to verify</text>
+
+    <rect x="480" y="190" width="210" height="80" rx="14" fill="#1C1915" stroke="#453D31"/>
+    <text x="585" y="226" text-anchor="middle" font-size="18" font-weight="700" fill="#F4ECDB">Active tab only</text>
+    <text x="585" y="250" text-anchor="middle" font-size="13" fill="#B8AB93">injected page script, origin-bound</text>
+
+    <rect x="750" y="104" width="206" height="92" rx="14" fill="#23201B" stroke="#E79B35"/>
+    <text x="853" y="136" text-anchor="middle" font-size="18" font-weight="700" fill="#F4ECDB">Verified result</text>
+    <text x="853" y="160" text-anchor="middle" font-size="13" fill="#B8AB93">ok / partial / error /</text>
+    <text x="853" y="178" text-anchor="middle" font-size="13" fill="#B8AB93">unsupported, per type</text>
+
+    <path d="M192 150H244" stroke="#E79B35" stroke-width="3" fill="none" marker-end="url(#arr)"/>
+    <path d="M420 128C450 100 450 82 472 72" stroke="#E79B35" stroke-width="3" fill="none" marker-end="url(#arr)"/>
+    <path d="M420 172C450 200 450 218 472 228" stroke="#E79B35" stroke-width="3" fill="none" marker-end="url(#arr)"/>
+    <path d="M690 72C730 88 730 118 752 132" stroke="#E79B35" stroke-width="3" fill="none" marker-end="url(#arr)"/>
+    <path d="M690 228C730 212 730 182 752 168" stroke="#E79B35" stroke-width="3" fill="none" marker-end="url(#arr)"/>
+
+    <text x="490" y="282" text-anchor="middle" font-size="14" fill="#7D7462">No network. No background polling. Other origins are never touched.</text>
+  </g>
+</svg>

@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "CrumbOff - Leave no crumbs",
+  "version": "1.0.0",
+  "description": "Delete cookies, Local Storage, IndexedDB and cache data for ONE website without touching any other site. Runs 100% locally; no telemetry, no ads, no remote code.",
+  "homepage_url": "https://crumboff.dev/",
+  "icons": {
+    "16": "assets/icon16.png",
+    "32": "assets/icon32.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "CrumbOff: clean this site",
+    "default_icon": {
+      "16": "assets/icon16.png",
+      "32": "assets/icon32.png"
+    }
+  },
+  "background": {
+    "scripts": ["background/background.js"]
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Ctrl+Shift+O" },
+      "description": "Open CrumbOff popup"
+    }
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "permissions": ["cookies", "storage", "scripting", "activeTab"],
+  "optional_permissions": ["tabs"],
+  "optional_host_permissions": ["*://*/*"],
+  "host_permissions": [],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "crumboff@crumboff.dev",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "128.0"
+    }
+  }
+}

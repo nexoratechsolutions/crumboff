@@ -1,0 +1,212 @@
+# Build + release CrumbOff (Chrome + Firefox).
+#
+# Push to master/main (or run manually):
+#   - Always builds dist/crumboff-chrome.zip + dist/crumboff-firefox.zip,
+#     extracts this version's section from CHANGELOG.md, and uploads both
+#     zips + the changelog as this workflow run's artifacts.
+#   - If package.json `version` is HIGHER than the latest v*.*.* tag:
+#     creates tag v<version> and a GitHub Release. Release notes are the
+#     changelog's "what's new" for that version (falling back to its
+#     "Unreleased" sections) plus a link back to CHANGELOG.md at that tag;
+#     zips + CHANGELOG.md + SHA256SUMS.txt are attached.
+#   - If the version is unchanged: no new tag; the rebuilt zips replace
+#     the assets on the existing Release v<version> (`gh release upload
+#     --clobber`). Run artifacts are still uploaded.
+#   - A version lower than the latest tag fails the run.
+#
+# To release: bump `version` in package.json AND manifests/{chrome,firefox}.json
+# (validated below), add a "## [<version>] - YYYY-MM-DD" CHANGELOG.md entry
+# (or rename the "Unreleased" entry to it), then push to master/main.
+#
+# Action majors verified against the latest (Dec 2026) docs/READMEs:
+# actions/checkout@v7, actions/setup-node@v7, actions/upload-artifact@v7.
+# Note: if the repo enables GitHub Immutable Releases, asset replacement
+# is blocked by GitHub and the replace step will fail.
+
+name: Build and Release
+
+on:
+  push:
+    branches: [master, main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Chrome + Firefox
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create tag/Release on a bump; replace Release assets otherwise
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      bump: ${{ steps.version.outputs.bump }}
+    steps:
+      - name: Check out (full history + tags)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Determine version and whether it was bumped
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::package.json version '$version' is not plain X.Y.Z semver"
+            exit 1
+          fi
+          latest_tag="$(git describe --tags --abbrev=0 --match 'v*.*.*' 2>/dev/null || true)"
+          latest="${latest_tag#v}"
+          bump=false
+          reason="unchanged since ${latest_tag:-no tag}"
+          if [ -z "$latest" ]; then
+            bump=true; reason="no existing tag (initial release)"
+          elif [ "$version" != "$latest" ]; then
+            if [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)" = "$version" ]; then
+              bump=true; reason="bumped from $latest_tag"
+            else
+              echo "::error::package.json version $version is LOWER than latest tag $latest_tag — bump the version"
+              exit 1
+            fi
+          fi
+          # A manually pushed v<version> tag with no release yet still needs its release.
+          if [ "$bump" = false ] && [ "$REF_TYPE" = "tag" ] && [ "$REF_NAME" = "v$version" ]; then
+            bump=true; reason="manual tag push"
+          fi
+          echo "Version $version: $reason (bump=$bump)"
+          {
+            echo "### CrumbOff $version"
+            echo "- Latest tag: \`${latest_tag:-none}\`"
+            echo "- Version bumped: \`$bump\` ($reason)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "bump=$bump" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Chrome + Firefox extensions
+        run: npm run build
+
+      - name: Verify (lint, manifests, tests)
+        run: npm run verify
+
+      - name: Check packages and checksum them
+        run: |
+          set -euo pipefail
+          test -s dist/crumboff-chrome.zip
+          test -s dist/crumboff-firefox.zip
+          (cd dist && sha256sum crumboff-chrome.zip crumboff-firefox.zip) > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      # What's new comes from CHANGELOG.md: the "## [<version>]" section if
+      # present, otherwise the "## Unreleased" sections; the notes then link
+      # back to CHANGELOG.md at the v<version> tag.
+      - name: Extract changelog section for this version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUMP: ${{ steps.version.outputs.bump }}
+        run: |
+          set -euo pipefail
+          awk -v ver="$VERSION" '
+            index($0, "## [" ver "]") == 1 { in_sec = 1; next }
+            /^## / && in_sec { in_sec = 0 }
+            in_sec { print }
+          ' CHANGELOG.md > release-notes.md
+          source="version section"
+          if [ ! -s release-notes.md ]; then
+            awk '
+              /^## Unreleased/ { in_sec = 1; next }
+              /^## / { in_sec = 0 }
+              in_sec { print }
+            ' CHANGELOG.md > release-notes.md
+            source="Unreleased sections"
+          fi
+          if [ ! -s release-notes.md ]; then
+            if [ "$BUMP" = "true" ]; then
+              echo "::error::No '## [$VERSION]' or '## Unreleased' section in CHANGELOG.md — add a changelog entry for $VERSION before releasing"
+              exit 1
+            fi
+            printf '# CrumbOff %s (unreleased build)\n\nBuilt from %s. See CHANGELOG.md.\n' "$VERSION" "$GITHUB_SHA" > release-notes.md
+            source="placeholder"
+          fi
+          if [ "$BUMP" = "true" ] && [ "$source" != "version section" ]; then
+            echo "::warning::Release notes taken from $source — ideally rename the entry to '## [$VERSION] - YYYY-MM-DD' in CHANGELOG.md"
+          fi
+          {
+            printf '\n---\n\n'
+            printf "What's new: [CHANGELOG.md](https://github.com/%s/blob/v%s/CHANGELOG.md)\n" "$GITHUB_REPOSITORY" "$VERSION"
+            printf '\nBuilt from `%s`.\n' "$GITHUB_SHA"
+          } >> release-notes.md
+          echo "Changelog source: $source"
+          head -n 20 release-notes.md
+          echo '...'
+          tail -n 6 release-notes.md
+
+      # Always: every run's built zips + changelog live here (replaced per run).
+      - name: Upload artifacts (zips + changelog)
+        uses: actions/upload-artifact@v7
+        with:
+          name: crumboff-${{ steps.version.outputs.version }}-${{ github.sha }}
+          path: |
+            dist/crumboff-chrome.zip
+            dist/crumboff-firefox.zip
+            CHANGELOG.md
+            release-notes.md
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      # Version bumped: create tag v<version> + GitHub Release.
+      # Not bumped: replace the assets on the existing Release v<version>.
+      # (--clobber deletes the old assets before re-uploading; if the
+      # upload fails the originals are lost, per `gh release upload` docs.
+      # Blocked entirely if Immutable Releases is enabled on the repo.)
+      - name: Tag + Release on bump, replace Release assets otherwise
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BUMP: ${{ steps.version.outputs.bump }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          assets=(dist/crumboff-chrome.zip dist/crumboff-firefox.zip CHANGELOG.md SHA256SUMS.txt)
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            if [ "$BUMP" = "true" ]; then
+              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --title "CrumbOff $tag" --notes-file release-notes.md
+              action="replaced assets + refreshed notes on existing Release $tag (bump re-run)"
+            else
+              action="version unchanged — replaced assets on existing Release $tag (notes left unchanged)"
+            fi
+          elif [ "$BUMP" = "true" ]; then
+            if git rev-parse "$tag" >/dev/null 2>&1; then
+              gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag \
+                --title "CrumbOff $tag" --notes-file release-notes.md
+            else
+              gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
+                --title "CrumbOff $tag" --notes-file release-notes.md --target "$GITHUB_SHA"
+            fi
+            action="created tag $tag + Release with changelog notes"
+          else
+            echo "::warning::Version $VERSION not bumped and no Release $tag exists to replace assets on — artifacts only this run. Bump package.json + both manifests to create $tag + Release."
+            action="no Release $tag exists to replace — artifacts only"
+          fi
+          echo "Release action: $action"
+          echo "- Release action: $action" >> "$GITHUB_STEP_SUMMARY"

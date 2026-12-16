@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1210" role="img" aria-label="Benchmarks measured on this machine: CrumbOff popup startup 32 to 39 milliseconds, full clean 25 milliseconds, JavaScript bulk filter 2.11 milliseconds versus Rust WASM 6.10 milliseconds, package sizes and popup load times of competitors measured identically.">
+<title>CrumbOff vs competitors: measured benchmarks (2026-12-15)</title>
+<rect x="0" y="0" width="1200" height="1210" fill="#141210"/>
+<g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<text x="48" y="56" font-size="32" font-weight="700" fill="#F4ECDB">CrumbOff vs the famous set: measured</text>
+<text x="48" y="84" font-size="15" fill="#B8AB93">Same machine, same method for every extension (Chromium, sequential). Package size, popup load, popup JS heap. RSS in the docs.</text>
+<text x="48" y="118" font-size="17" font-weight="650" fill="#F4ECDB">CrumbOff popup startup (ms, toolbar click to counts)</text>
+<text x="48" y="146" font-size="14" fill="#B8AB93">Chromium</text>
+<rect x="210" y="130" width="240" height="18" rx="5" fill="#E79B35"/>
+<text x="460" y="146" font-size="14" font-weight="650" fill="#F4ECDB">32 ms</text>
+<text x="48" y="174" font-size="14" fill="#B8AB93">Edge 159</text>
+<rect x="210" y="158" width="292" height="18" rx="5" fill="#E79B35"/>
+<text x="512" y="174" font-size="14" font-weight="650" fill="#F4ECDB">39 ms</text>
+<text x="48" y="202" font-size="14" fill="#B8AB93">Brave 159</text>
+<rect x="210" y="186" width="270" height="18" rx="5" fill="#E79B35"/>
+<text x="490" y="202" font-size="14" font-weight="650" fill="#F4ECDB">36 ms</text>
+<text x="640" y="174" font-size="13" fill="#7D7462">scale 0 to 40 ms</text>
+<text x="48" y="230" font-size="17" font-weight="650" fill="#F4ECDB">Full clean, 6 storage types (seeded site)</text>
+<text x="48" y="258" font-size="14" fill="#B8AB93">CrumbOff</text>
+<rect x="210" y="242" width="188" height="18" rx="5" fill="#8FCE7A"/>
+<text x="408" y="258" font-size="14" font-weight="650" fill="#F4ECDB">25 ms</text>
+<text x="48" y="286" font-size="17" font-weight="650" fill="#F4ECDB">Bulk cookie-domain filter, 20,000 domains</text>
+<text x="48" y="314" font-size="14" fill="#B8AB93">JavaScript (ships)</text>
+<rect x="210" y="298" width="90" height="18" rx="5" fill="#E79B35"/>
+<text x="310" y="314" font-size="14" font-weight="650" fill="#F4ECDB">2.11 ms</text>
+<text x="48" y="342" font-size="14" fill="#B8AB93">Rust / WASM (opt-in)</text>
+<rect x="210" y="326" width="261" height="18" rx="5" fill="#D9B64A"/>
+<text x="481" y="342" font-size="14" font-weight="650" fill="#F4ECDB">6.10 ms</text>
+<text x="640" y="342" font-size="13" fill="#7D7462">scale 0 to 7 ms</text>
+<text x="48" y="384" font-size="17" font-weight="650" fill="#F4ECDB">Package size, unpacked (KiB, smaller is lighter)</text>
+<text x="48" y="411" font-size="14" fill="#B8AB93">Clear Site Data</text>
+<rect x="210" y="396" width="4" height="18" rx="5" fill="#D9B64A"/>
+<text x="223" y="411" font-size="14" font-weight="650" fill="#F4ECDB">19 KiB</text>
+<text x="48" y="437" font-size="14" fill="#B8AB93">CrumbOff (this project)</text>
+<rect x="210" y="422" width="19" height="18" rx="5" fill="#E79B35"/>
+<text x="239" y="437" font-size="14" font-weight="650" fill="#F4ECDB">107 KiB</text>
+<text x="48" y="463" font-size="14" fill="#B8AB93">Cookie AutoDelete</text>
+<rect x="210" y="448" width="24" height="18" rx="5" fill="#D9B64A"/>
+<text x="244" y="463" font-size="14" font-weight="650" fill="#F4ECDB">132 KiB</text>
+<text x="48" y="489" font-size="14" fill="#B8AB93">Site Data Cleaner</text>
+<rect x="210" y="474" width="75" height="18" rx="5" fill="#D9B64A"/>
+<text x="295" y="489" font-size="14" font-weight="650" fill="#F4ECDB">418 KiB</text>
+<text x="48" y="515" font-size="14" fill="#B8AB93">Click&amp;Clean</text>
+<rect x="210" y="500" width="119" height="18" rx="5" fill="#D9B64A"/>
+<text x="339" y="515" font-size="14" font-weight="650" fill="#F4ECDB">663 KiB</text>
+<text x="48" y="541" font-size="14" fill="#B8AB93">Cookie-Editor</text>
+<rect x="210" y="526" width="147" height="18" rx="5" fill="#D9B64A"/>
+<text x="367" y="541" font-size="14" font-weight="650" fill="#F4ECDB">821 KiB</text>
+<text x="48" y="567" font-size="14" fill="#B8AB93">Cookie Editor Pro</text>
+<rect x="210" y="552" width="265" height="18" rx="5" fill="#D9B64A"/>
+<text x="485" y="567" font-size="14" font-weight="650" fill="#F4ECDB">1482 KiB</text>
+<text x="48" y="593" font-size="14" fill="#B8AB93">Clear Cache</text>
+<rect x="210" y="578" width="309" height="18" rx="5" fill="#D9B64A"/>
+<text x="529" y="593" font-size="14" font-weight="650" fill="#F4ECDB">1724 KiB</text>
+<text x="48" y="619" font-size="14" fill="#B8AB93">EditThisCookie V3</text>
+<rect x="210" y="604" width="339" height="18" rx="5" fill="#D9B64A"/>
+<text x="559" y="619" font-size="14" font-weight="650" fill="#F4ECDB">1895 KiB</text>
+<text x="48" y="634" font-size="13" fill="#7D7462">CrumbOff budget gate: 200 KiB. Clear Site Data is a tiny popup-only tool; size is not capability.</text>
+<text x="48" y="668" font-size="17" font-weight="650" fill="#F4ECDB">Popup load to settled (ms, minus 400 ms settle in harness)</text>
+<text x="48" y="695" font-size="14" fill="#B8AB93">CrumbOff (this project)</text>
+<rect x="210" y="680" width="51" height="18" rx="5" fill="#E79B35"/>
+<text x="271" y="695" font-size="14" font-weight="650" fill="#F4ECDB">30 ms</text>
+<text x="48" y="721" font-size="14" fill="#B8AB93">Cookie Editor Pro</text>
+<rect x="210" y="706" width="56" height="18" rx="5" fill="#D9B64A"/>
+<text x="276" y="721" font-size="14" font-weight="650" fill="#F4ECDB">33 ms</text>
+<text x="48" y="747" font-size="14" fill="#B8AB93">Click&amp;Clean</text>
+<rect x="210" y="732" width="59" height="18" rx="5" fill="#D9B64A"/>
+<text x="280" y="747" font-size="14" font-weight="650" fill="#F4ECDB">35 ms</text>
+<text x="48" y="773" font-size="14" fill="#B8AB93">Site Data Cleaner</text>
+<rect x="210" y="758" width="80" height="18" rx="5" fill="#D9B64A"/>
+<text x="300" y="773" font-size="14" font-weight="650" fill="#F4ECDB">47 ms</text>
+<text x="48" y="799" font-size="14" fill="#B8AB93">EditThisCookie V3</text>
+<rect x="210" y="784" width="126" height="18" rx="5" fill="#D9B64A"/>
+<text x="346" y="799" font-size="14" font-weight="650" fill="#F4ECDB">74 ms</text>
+<text x="48" y="825" font-size="14" fill="#B8AB93">Cookie-Editor</text>
+<rect x="210" y="810" width="328" height="18" rx="5" fill="#D9B64A"/>
+<text x="548" y="825" font-size="14" font-weight="650" fill="#F4ECDB">193 ms</text>
+<text x="48" y="851" font-size="14" fill="#B8AB93">Cookie AutoDelete</text>
+<text x="210" y="851" font-size="14" fill="#7D7462">no popup UI (icon action)</text>
+<text x="48" y="877" font-size="14" fill="#B8AB93">Clear Cache</text>
+<text x="210" y="877" font-size="14" fill="#7D7462">no popup UI (icon action)</text>
+<text x="48" y="903" font-size="14" fill="#B8AB93">Clear Site Data</text>
+<text x="210" y="903" font-size="14" fill="#7D7462">not captured (no service worker)</text>
+<text x="48" y="918" font-size="13" fill="#7D7462">Cookie AutoDelete and Clear Cache have no popup UI (icon click acts directly). Clear Site Data timing not captured (no service worker).</text>
+<text x="48" y="952" font-size="17" font-weight="650" fill="#F4ECDB">Popup JS heap after load (KiB)</text>
+<text x="48" y="979" font-size="14" fill="#B8AB93">Click&amp;Clean</text>
+<rect x="210" y="964" width="63" height="18" rx="5" fill="#D9B64A"/>
+<text x="283" y="979" font-size="14" font-weight="650" fill="#F4ECDB">1,104 KiB</text>
+<text x="48" y="1005" font-size="14" fill="#B8AB93">CrumbOff (this project)</text>
+<rect x="210" y="990" width="67" height="18" rx="5" fill="#E79B35"/>
+<text x="287" y="1005" font-size="14" font-weight="650" fill="#F4ECDB">1,169 KiB</text>
+<text x="48" y="1031" font-size="14" fill="#B8AB93">Site Data Cleaner</text>
+<rect x="210" y="1016" width="70" height="18" rx="5" fill="#D9B64A"/>
+<text x="290" y="1031" font-size="14" font-weight="650" fill="#F4ECDB">1,223 KiB</text>
+<text x="48" y="1057" font-size="14" fill="#B8AB93">Cookie-Editor</text>
+<rect x="210" y="1042" width="79" height="18" rx="5" fill="#D9B64A"/>
+<text x="299" y="1057" font-size="14" font-weight="650" fill="#F4ECDB">1,368 KiB</text>
+<text x="48" y="1083" font-size="14" fill="#B8AB93">Cookie Editor Pro</text>
+<rect x="210" y="1068" width="137" height="18" rx="5" fill="#D9B64A"/>
+<text x="357" y="1083" font-size="14" font-weight="650" fill="#F4ECDB">2,384 KiB</text>
+<text x="48" y="1109" font-size="14" fill="#B8AB93">EditThisCookie V3</text>
+<rect x="210" y="1094" width="340" height="18" rx="5" fill="#D9B64A"/>
+<text x="560" y="1109" font-size="14" font-weight="650" fill="#F4ECDB">5,916 KiB</text>
+<text x="48" y="1144" font-size="13" fill="#7D7462">Method: tests/e2e/competitor-measure.mjs (real store CRXs, same Chromium). Idle RSS deltas are in docs/COMPETITIVE_ANALYSIS.md with caveats.</text>
+</g></svg>
