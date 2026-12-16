@@ -19,9 +19,9 @@ function jar() {
 }
 
 async function setup({ cookies = jar(), granted = true, engine = "chrome", activeTab = false,
-  rejectPartitionKey = false, tabs = [{ id: 1, url: "https://shop.example.com/cart", _active: true }],
+  requireFirstPartyDomain = false, tabs = [{ id: 1, url: "https://shop.example.com/cart", _active: true }],
   pages = new Map([["https://shop.example.com", makePageEnv("https://shop.example.com")]]) } = {}) {
-  const fake = createFakeBrowser({ cookies, pages, tabs, granted, engine, activeTab, rejectPartitionKey });
+  const fake = createFakeBrowser({ cookies, pages, tabs, granted, engine, activeTab, requireFirstPartyDomain });
   const gets = [];
   const reqs = [];
   const origGetAll = fake.cookies.getAll.bind(fake.cookies);
@@ -198,16 +198,100 @@ test("batch delete (>25): one shared partition-aware verify per (domain,store); 
   assert.ok(fake._cookies.some((c) => c.name === "c7"));
 });
 
-test("bounded fallback: engine rejecting partitionKey retries exactly once without it", async () => {
-  const { gets } = await setup({ rejectPartitionKey: true });
+test("FPI enabled: listCookies retries exactly once with firstPartyDomain:null", async () => {
+  const { gets } = await setup({ requireFirstPartyDomain: true });
   const { listCookies } = await import("../../src/core/cookies.js");
   const r = await listCookies(SITE, ORIGIN, { storeId: "0" });
   assert.equal(r.permissionNeeded, false);
   assert.equal(r.error, null);
   assert.deepEqual(r.cookies.map((c) => c.name), ["hostonly", "shared"]);
-  assert.equal(gets.length, 2, "one rejected query + one bounded fallback");
-  assert.ok("partitionKey" in gets[0]);
-  assert.ok(!("partitionKey" in gets[1]), "fallback omits partitionKey");
+  assert.equal(gets.length, 2, "one FPI-rejected query + one bounded retry");
+  assert.ok(!Object.prototype.hasOwnProperty.call(gets[0], "firstPartyDomain"));
+  assert.deepEqual(gets[0].partitionKey, {});
+  assert.equal(gets[1].firstPartyDomain, null);
+  assert.ok(Object.prototype.hasOwnProperty.call(gets[1], "firstPartyDomain"));
+  assert.deepEqual(gets[1].partitionKey, {});
+  assert.equal(gets[1].url, "https://shop.example.com/cart");
+});
+
+test("FPI enabled: verification retries once and partitioned survivor still reports failure", async () => {
+  const partitioned = {
+    name: "chips", value: "c", domain: "shop.example.com", path: "/", secure: true,
+    storeId: "0", partitionKey: { topLevelSite: "https://ads.tracker.test", hasCrossSiteAncestor: false },
+  };
+  const { fake, gets } = await setup({
+    requireFirstPartyDomain: true,
+    cookies: [
+      { name: "hostonly", value: "h", domain: "shop.example.com", path: "/", storeId: "0" },
+      partitioned,
+    ],
+  });
+  const { listCookies, deleteCookie } = await import("../../src/core/cookies.js");
+  const listed = await listCookies(SITE, ORIGIN, { storeId: "0" });
+  assert.deepEqual(listed.cookies.map((c) => c.name), ["chips", "hostonly"]);
+  fake.cookies.remove = (details, cb) => {
+    if (cb) { cb({ name: details.name }); return undefined; }
+    return Promise.resolve({ name: details.name });
+  };
+  const before = gets.length;
+  const r = await deleteCookie(listed.cookies.find((c) => c.name === "chips"));
+  assert.equal(r.ok, false);
+  assert.match(r.message, /did not remove/i);
+  assert.equal(gets.length - before, 2, "verify: one FPI-rejected read + one retry");
+  assert.ok(!Object.prototype.hasOwnProperty.call(gets[before], "firstPartyDomain"));
+  assert.equal(gets[before + 1].firstPartyDomain, null);
+  assert.deepEqual(gets[before + 1].partitionKey, {});
+  assert.ok(fake._cookies.some((c) => c.name === "chips"));
+});
+
+test("FPI enabled: batch verification retries with firstPartyDomain:null and reports survivor", async () => {
+  const cookies = [];
+  for (let i = 0; i < 26; i++) {
+    cookies.push({
+      name: `c${i}`, value: "v", domain: "shop.example.com", path: "/", secure: true, storeId: "0",
+      ...(i === 5 ? { partitionKey: { topLevelSite: "https://ads.tracker.test", hasCrossSiteAncestor: false } } : {}),
+    });
+  }
+  const { fake, gets } = await setup({ cookies, requireFirstPartyDomain: true });
+  const { listCookies, deleteCookies } = await import("../../src/core/cookies.js");
+  const listed = await listCookies(SITE, ORIGIN, { storeId: "0" });
+  const before = gets.length;
+  const origRemove = fake.cookies.remove.bind(fake.cookies);
+  fake.cookies.remove = (details, cb) => {
+    if (details.name === "c5") {
+      if (cb) { cb({ name: "c5" }); return undefined; }
+      return Promise.resolve({ name: "c5" });
+    }
+    return origRemove(details, cb);
+  };
+  const r = await deleteCookies(listed.cookies);
+  assert.equal(r.deleted, 25);
+  assert.equal(r.failed.length, 1);
+  assert.equal(r.failed[0].name, "c5");
+  const verifyCalls = gets.slice(before);
+  assert.equal(verifyCalls.length, 2, "batch verify: one FPI-rejected read + one retry");
+  assert.ok(!Object.prototype.hasOwnProperty.call(verifyCalls[0], "firstPartyDomain"));
+  assert.equal(verifyCalls[1].firstPartyDomain, null);
+  assert.deepEqual(verifyCalls[1].partitionKey, {});
+  assert.equal(verifyCalls[1].storeId, "0");
+});
+
+test("non-FPI errors do NOT retry (single getAll, honest error state)", async () => {
+  const { fake, gets } = await setup();
+  const { listCookies } = await import("../../src/core/cookies.js");
+  fake.cookies.getAll = (q, cb) => {
+    gets.push(q);
+    const err = new Error("some other cookies failure");
+    if (cb) { fake.runtime.lastError = { message: err.message }; cb(undefined); fake.runtime.lastError = null; return undefined; }
+    return Promise.reject(err);
+  };
+  const before = gets.length;
+  const r = await listCookies(SITE, ORIGIN, { storeId: "0" });
+  assert.equal(gets.length - before, 1, "no retry for non-FPI errors");
+  assert.equal(r.permissionNeeded, false);
+  assert.equal(r.supported, false);
+  assert.match(r.error, /some other cookies failure/);
+  assert.deepEqual(r.cookies, []);
 });
 
 test("perf: 10k-cookie origin listing is ONE indexed getAll and O(n) filtering", async () => {

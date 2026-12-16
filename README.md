@@ -111,7 +111,7 @@ Details: [Privacy](docs/PRIVACY.md) · [Security](SECURITY.md)
 
 | Browser | Status |
 |---|---|
-| Google Chrome 159 (116+ supported) | Verified through the real toolbar popup (Developer Mode load; branded Chrome dropped `--load-extension`) |
+| Google Chrome 159 (119+ supported) | Verified through the real toolbar popup (Developer Mode load; branded Chrome dropped `--load-extension`) |
 | Microsoft Edge 159 | Verified end-to-end (Playwright E2E) |
 | Brave 159 | Verified end-to-end (Playwright E2E) |
 | Opera | Same Chromium MV3 package; not yet run |
@@ -125,7 +125,7 @@ something, CrumbOff says so in the popup instead of pretending.
 
 | Data type | How |
 |---|---|
-| Cookies | Cookies API; host-only, domain, Secure, HttpOnly and partitioned cookies (Chrome 120+) handled |
+| Cookies | Cookies API; host-only, domain, Secure, HttpOnly and partitioned cookies (Chrome 119+) handled |
 | Local Storage / Session Storage | Page script in the active tab (origin-bound by the browser) |
 | IndexedDB | `indexedDB.databases()` + `deleteDatabase`; databases held open by the page are reported, not hidden |
 | Cache Storage | `caches.keys()` + `caches.delete()` |

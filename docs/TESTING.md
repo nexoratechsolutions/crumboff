@@ -28,8 +28,8 @@ npx web-ext lint --source-dir dist/firefox
 
 `cleaner.test.mjs` drives the production cleaner against a faithful
 in-memory WebExtension fake (`tests/fake-browser.mjs`): host-permission
-gated cookie reads, partitionKey-aware removal, serialized page
-functions scoped per origin. Scenarios: origin vs domain cookie
+gated cookie reads, partitionKey-aware removal, First-Party-Isolation
+`firstPartyDomain` retry, serialized page functions scoped per origin. Scenarios: origin vs domain cookie
 deletion, unrelated-site preservation, permission denial (no fake
 success), selective combinations, re-inspection after cleaning
 ("reopen the site" check), inaccessible tabs, value stripping by

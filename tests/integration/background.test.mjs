@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 // Drive the classic background script in a vm context with a stub chrome.
-function loadBackground({ settings, cookies, sharedStore, sharedJar, permissionsGranted, rejectPartitionKey = false }) {
+function loadBackground({ settings, cookies, sharedStore, sharedJar, permissionsGranted, requireFirstPartyDomain = false }) {
   const listeners = {};
   const store = sharedStore || new Map(Object.entries(settings || {}));
   const jar = sharedJar || (cookies || []).map((c) => ({ ...c, storeId: "0" }));
@@ -39,8 +39,8 @@ function loadBackground({ settings, cookies, sharedStore, sharedJar, permissions
     cookies: {
       getAll(query, cb) {
         getAllCalls.push(query);
-        if (rejectPartitionKey && Object.prototype.hasOwnProperty.call(query, "partitionKey")) {
-          const message = 'Type error for parameter details (Unexpected property "partitionKey")';
+        if (requireFirstPartyDomain && !Object.prototype.hasOwnProperty.call(query, "firstPartyDomain")) {
+          const message = "Cookie API call requires firstPartyDomain when First-Party Isolation is enabled";
           if (cb) {
             chrome.runtime.lastError = { message };
             cb(undefined);
@@ -186,22 +186,22 @@ test("auto-clean with grant: partitionKey query, exact host deleted, parent-doma
   assert.equal(history[0].permissionNeeded, undefined);
 });
 
-test("auto-clean retries exactly once without partitionKey when the engine rejects it", async () => {
+test("auto-clean with FPI enabled retries once with firstPartyDomain:null and deletes exact-host cookie", async () => {
   const { listeners, store, jar, getAllCalls } = loadBackground({
     settings: {
       "crumboff.settings.v1": { autoCleanHosts: [{ host: "shop.example.com" }], protectedCookies: [] },
     },
     cookies: [{ name: "track", value: "t", domain: "shop.example.com", path: "/" }],
     permissionsGranted: true,
-    rejectPartitionKey: true,
+    requireFirstPartyDomain: true,
   });
   listeners.updated(7, { url: "https://shop.example.com/cart" }, { id: 7, url: "https://shop.example.com/cart" });
   listeners.removed(7, {});
   await flush(); await flush();
-  assert.equal(getAllCalls.length, 2, "one rejected query + one bounded retry");
+  assert.equal(getAllCalls.length, 2, "one FPI-rejected query + one bounded retry");
   assert.equal(JSON.stringify(getAllCalls[0]), JSON.stringify({ domain: "shop.example.com", partitionKey: {} }));
-  assert.equal(JSON.stringify(getAllCalls[1]), JSON.stringify({ domain: "shop.example.com" }));
-  assert.ok(!("partitionKey" in getAllCalls[1]));
+  assert.equal(JSON.stringify(getAllCalls[1]), JSON.stringify({ domain: "shop.example.com", partitionKey: {}, firstPartyDomain: null }));
+  assert.ok(Object.prototype.hasOwnProperty.call(getAllCalls[1], "firstPartyDomain"));
   assert.equal(jar.length, 0);
   const history = store.get("crumboff.history.v1") || [];
   assert.equal(history[0].statuses.cookies, "ok");

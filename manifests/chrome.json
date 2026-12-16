@@ -4,7 +4,7 @@
   "version": "1.0.1",
   "description": "Delete cookies, Local Storage, IndexedDB and cache data for ONE website without touching any other site. Runs 100% locally; no telemetry, no ads, no remote code.",
   "homepage_url": "https://nexoratechsolutions.github.io/crumboff/",
-  "minimum_chrome_version": "116",
+  "minimum_chrome_version": "119",
   "icons": {
     "16": "assets/icon16.png",
     "32": "assets/icon32.png",

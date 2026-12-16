@@ -28,8 +28,12 @@ exceeds its evidence.
   granted in Chrome yet expose zero cookies.
 - **`scripting.executeScript({func})`**: Firefox 142+ declared minimum;
   unavailable engines degrade to honest unsupported rows.
-- **Partitioned (CHIPS) cookies**: `partitionKey` removal where exposed
-  (Chrome 120+); verified via fake-API tests; Firefox handling varies.
+- **Partitioned (CHIPS) cookies**: `partitionKey` in the cookies API
+  requires Chrome 119+; verified via fake-API tests; Firefox handling varies.
+- **Firefox First-Party Isolation (FPI)**: when FPI is enabled,
+  `cookies.getAll` rejects without `firstPartyDomain`; listing, deletion
+  verification and background auto-clean retry once with
+  `firstPartyDomain: null` (MDN extension-context value).
 - **`indexedDB.databases()`**: absent in some engines; row reports
   unsupported instead of a fabricated count.
 - **Branded Chrome `--load-extension` removal**: test harnesses must
@@ -38,7 +42,7 @@ exceeds its evidence.
 
 ## Minimum versions
 
-Chrome-family: 116 (partitioned-cookie removal needs 120+). Firefox
+Chrome-family: 119 (`partitionKey` in the cookies API). Firefox
 desktop and Android: 142 (`strict_min_version` in both gecko blocks).
 Firefox manifest declares `data_collection_permissions: ["none"]`
 (AMO requirement for new submissions) and id `crumboff@crumboff.dev`.

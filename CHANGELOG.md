@@ -20,11 +20,18 @@ All notable changes are recorded here. Dates are UTC.
   included; domain scope is unchanged.
 - Partitioned (CHIPS) cookies were neither listed nor caught by
   deletion verification. Listing and verification now request all
-  partitions (`partitionKey: {}`) with a bounded fallback, and the
-  tab's cookie store is honoured.
+  partitions (`partitionKey: {}`), and the tab's cookie store is
+  honoured.
 - Background auto-clean on tab close silently no-oped without host
   access; it now checks permission, records an honest `unsupported`
   status, and the popup toggle requests tabs + host access together.
+- Firefox First-Party Isolation (FPI) made `cookies.getAll` reject
+  without `firstPartyDomain`. Listing, deletion verification, and
+  background auto-clean now retry once with `firstPartyDomain: null`
+  (bounded error-path retry only; no cost on success).
+- Minimum Chrome version raised to 119 (required for `partitionKey`
+  in the cookies API); removed the old partition-property fallback
+  from listing and background auto-clean.
 
 ### Changed
 
@@ -41,7 +48,7 @@ All notable changes are recorded here. Dates are UTC.
   model Firefox/Chrome permission, gesture, partitioning and
   query-breadth semantics.
 
-## Unreleased - 2026-12-16 light-buttons and hardening pass
+### Light buttons and hardening pass
 
 - Lighter buttons throughout: row Clear, presets, Keep/Delete and
   options Remove are now ghost text buttons with tinted hovers; only
@@ -55,7 +62,7 @@ All notable changes are recorded here. Dates are UTC.
   (no per-keystroke rebuilds), batch verification reads overlap,
   background tab seeding gated on auto-clean rules existing.
 
-## Unreleased - 2026-12-16 polish and performance pass
+### Polish and performance pass
 
 - Compact popup: single-line storage rows with right-aligned counts,
   tighter spacing everywhere, presets on one line, shorter clean
@@ -72,7 +79,7 @@ All notable changes are recorded here. Dates are UTC.
 - Tests: 45 Node tests (zero-read inspect spy, deletion concurrency
   proof) plus the real-Chromium popup interaction suite.
 
-## Unreleased - 2026-12-16 bugfix pass
+### Bugfix pass
 
 Each item was reproduced first, then fixed with a regression test
 (43 Node tests, real-Chromium popup interaction E2E added).

@@ -191,7 +191,7 @@ Data: storage/browsingData/scripting/activeTab.
 - Measured: CEP 1,482 KiB (13.8x), popup load 33 ms (near-equal),
   heap 2,384 KiB (2.0x). Partitioned-cookie handling: CEP advertises
   seeing partitioned cookies; CrumbOff removes with partitionKey where
-  exposed (Chrome 120+) and reports failures honestly.
+  exposed (Chrome 119+) and reports failures honestly.
 - Verdict: closest editor rival on speed; CrumbOff wins on breadth
   (storage types), size, and deletion verification.
 

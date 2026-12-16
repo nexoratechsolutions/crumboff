@@ -36,12 +36,14 @@ function siteQueryUrl(site) {
 }
 
 /**
- * Single cookies.getAll call for listCookies/verification, with a bounded
- * one-retry fallback ONLY when the engine rejects the partitionKey query
- * property (Chrome 116-118, older Firefox builds). Passing
- * partitionKey:{} asks for partitioned cookies too; without it engines omit
- * them from results and verification could miss a surviving partitioned
- * cookie. Never retries on other errors (permission/IPC errors surface).
+ * Single cookies.getAll call for listCookies and every verification re-read.
+ * Always passes partitionKey:{} (Chrome 119+, Firefox) so partitioned
+ * cookies are listed and a partitioned survivor is caught by verification.
+ * Bounded FPI handling: per MDN, when Firefox First-Party Isolation is
+ * enabled cookies.getAll rejects unless firstPartyDomain is supplied; retry
+ * ONCE with firstPartyDomain:null (no first-party-domain restriction for the
+ * extension context per MDN). Retry only on that error class; never loops
+ * and never fires on the success path (zero extra cost normally).
  */
 async function queryCookies(baseQuery) {
   const query = { ...baseQuery, partitionKey: {} };
@@ -49,10 +51,8 @@ async function queryCookies(baseQuery) {
     return await B.cookiesGetAll(query);
   } catch (e) {
     const msg = String(e?.message || e || "");
-    if (!/partition/i.test(msg)) throw e;
-    const { partitionKey, ...withoutPartition } = query;
-    void partitionKey;
-    return B.cookiesGetAll(withoutPartition);
+    if (!/first.?party/i.test(msg)) throw e;
+    return B.cookiesGetAll({ ...query, firstPartyDomain: null });
   }
 }
 

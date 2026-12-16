@@ -175,12 +175,15 @@
   }
 
   function getAllForHost(host) {
-    var baseQuery = { domain: host };
-    var withPartition = { domain: host, partitionKey: {} };
-    return call(function (cb) { return api.cookies.getAll(withPartition, cb); }).catch(function (e) {
-      // One bounded retry for engines rejecting the partitionKey property.
-      if (!/partition/i.test(String(e && e.message || e))) throw e;
-      return call(function (cb) { return api.cookies.getAll(baseQuery, cb); });
+    var query = { domain: host, partitionKey: {} };
+    return call(function (cb) { return api.cookies.getAll(query, cb); }).catch(function (e) {
+      // MDN: when Firefox First-Party Isolation is enabled cookies.getAll
+      // rejects without firstPartyDomain; retry ONCE with null (no
+      // first-party-domain restriction for the extension context per MDN).
+      // Bounded error-path retry only.
+      if (!/first.?party/i.test(String(e && e.message || e))) throw e;
+      var retryQuery = { domain: host, partitionKey: {}, firstPartyDomain: null };
+      return call(function (cb) { return api.cookies.getAll(retryQuery, cb); });
     });
   }
 

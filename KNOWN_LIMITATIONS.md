@@ -16,7 +16,7 @@ Nothing here is hidden behind fake success.
   for private mode. Where page access is blocked, CrumbOff reports
   unsupported instead of failing silently.
 - **Partitioned (CHIPS) cookies**: removal with `partitionKey` works
-  where the browser exposes it (Chrome 120+). Other engines vary;
+  where the browser exposes it (Chrome 119+). Other engines vary;
   unverifiable removals report failure after re-reading.
 
 ## Data-specific limitations

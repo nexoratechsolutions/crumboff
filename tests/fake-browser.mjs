@@ -10,8 +10,11 @@
 //    domains.
 //  - partitioned cookies are omitted unless the query passes partitionKey
 //    ({} = any partition; topLevelSite/hasCrossSiteAncestor filter fields).
-//  - partitionKey query property can be rejected by an older engine
-//    (rejectPartitionKey option) to test the bounded fallback.
+//  - firstPartyDomain requirement mode (requireFirstPartyDomain option):
+//    getAll throws synchronously an Error mentioning firstPartyDomain when
+//    the query lacks own-property firstPartyDomain (models Firefox
+//    First-Party Isolation rejection per MDN; B adapter converts throw to
+//    promise rejection via callApi's try/catch).
 //  - storeId filters cookies when present.
 //  - permissions.contains/request use match-pattern SUBSUMPTION (not string
 //    equality); request rejects without a live user gesture, and a gesture
@@ -156,7 +159,7 @@ function partitionId(pk) {
 
 export function createFakeBrowser({
   cookies = [], pages = new Map(), tabs = [], granted = true,
-  engine = "chrome", activeTab = false, rejectPartitionKey = false,
+  engine = "chrome", activeTab = false, requireFirstPartyDomain = false,
   grantedPermissions = [], rejectNonGesture = true,
 } = {}) {
   const cookieJar = cookies.map((c) => ({
@@ -255,7 +258,7 @@ export function createFakeBrowser({
     _permissions: grantedPerms,
     _engine: engine,
     _activeTab: activeTab,
-    _rejectPartitionKey: rejectPartitionKey,
+    _requireFirstPartyDomain: requireFirstPartyDomain,
     _rejectNonGesture: rejectNonGesture,
     startGesture() {
       const token = ++gestureSeq;
@@ -276,8 +279,8 @@ export function createFakeBrowser({
     cookies: {
       getAll(query = {}, cb) {
         return respond(cb, () => {
-          if (rejectPartitionKey && query && query.partitionKey !== undefined) {
-            throw new Error("Type error for parameter details (Unexpected property \"partitionKey\")");
+          if (requireFirstPartyDomain && !(query && Object.prototype.hasOwnProperty.call(query, "firstPartyDomain"))) {
+            throw new Error("Cookie API call requires firstPartyDomain when First-Party Isolation is enabled");
           }
           const out = cookieJar.filter((c) => {
             const stripped = c.domain.replace(/^\./, "").toLowerCase().replace(/^\[(.*)\]$/, "$1");
