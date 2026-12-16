@@ -34,12 +34,18 @@ test("suggestRegistrableDomain", () => {
   assert.equal(suggestRegistrableDomain("[::1]"), "::1");
 });
 
-test("cookieInScope origin mode is exact-host only", () => {
+test("cookieInScope origin mode includes host-only and parent-domain cookies, never siblings/look-alikes", () => {
   const scope = { mode: "origin", hostname: "shop.example.com" };
   assert.equal(cookieInScope({ domain: "shop.example.com" }, scope), true);
-  assert.equal(cookieInScope({ domain: ".example.com" }, scope), false);
+  assert.equal(cookieInScope({ domain: "shop.example.com", hostOnly: true }, scope), true);
+  // Parent-domain cookie (Domain=.example.com) is sent to shop.example.com.
+  assert.equal(cookieInScope({ domain: ".example.com" }, scope), true);
+  assert.equal(cookieInScope({ domain: "example.com" }, scope), true);
+  // Sibling/subdomain and look-alike cookies are not sent to this host.
   assert.equal(cookieInScope({ domain: "blog.example.com" }, scope), false);
-  assert.equal(cookieInScope({ domain: "example.com" }, scope), false);
+  assert.equal(cookieInScope({ domain: ".deep.shop.example.com" }, scope), false);
+  assert.equal(cookieInScope({ domain: "other.example.com" }, scope), false);
+  assert.equal(cookieInScope({ domain: "evilexample.com" }, scope), false);
 });
 
 test("cookieInScope domain mode matches subdomains, never look-alikes", () => {
@@ -59,9 +65,11 @@ test("IPv6 hosts: scope matching and remove URLs use bracket rules correctly", (
   assert.equal(cookieInScope({ domain: "::2" }, { mode: "origin", hostname: site.hostname }), false);
   assert.equal(buildCookieRemoveUrl({ domain: "::1", path: "/", name: "a" }), "http://[::1]/");
   // Domain scope on IP literals degrades to the origin pattern (no subdomains).
-  assert.equal(buildScopePattern(site, { mode: "domain", domain: "::1" }), "http://[::1]/*");
+  assert.equal(buildScopePattern(site, { mode: "domain", domain: "::1" }), "*://[::1]/*");
+  assert.equal(buildScopePattern(site, { mode: "origin" }), "*://[::1]/*");
   const v4 = parseSiteUrl("http://127.0.0.1:3000/");
-  assert.equal(buildScopePattern(v4, { mode: "domain", domain: "127.0.0.1" }), "http://127.0.0.1/*");
+  assert.equal(buildScopePattern(v4, { mode: "domain", domain: "127.0.0.1" }), "*://127.0.0.1/*");
+  assert.equal(buildScopePattern(v4, { mode: "origin" }), "*://127.0.0.1/*");
 });
 
 test("buildCookieRemoveUrl tolerates non-string fields without throwing", () => {
@@ -79,13 +87,17 @@ test("buildCookieRemoveUrl", () => {
 
 test("buildScopePattern drops ports (cookies API requires port-less host patterns)", () => {
   const withPort = parseSiteUrl("http://127.0.0.1:5543/page");
-  assert.equal(buildScopePattern(withPort, { mode: "origin" }), "http://127.0.0.1/*");
+  // Scheme wildcard: http-only grants cannot read Secure cookies on https.
+  assert.equal(buildScopePattern(withPort, { mode: "origin" }), "*://127.0.0.1/*");
   const subdomain = parseSiteUrl("https://shop.example.com:8443/cart");
-  assert.equal(buildScopePattern(subdomain, { mode: "origin" }), "https://shop.example.com/*");
+  // Subdomain origin scope covers parent-domain cookies too (Chrome filters
+  // cookies.getAll by the cookie host's permission; Firefox allows url-grant).
+  assert.equal(buildScopePattern(subdomain, { mode: "origin" }), "*://*.example.com/*");
+  assert.equal(buildScopePattern(parseSiteUrl("https://example.com/"), { mode: "origin" }), "*://example.com/*");
   assert.equal(buildScopePattern(subdomain, { mode: "domain", domain: "example.com" }), "*://*.example.com/*");
   assert.equal(buildScopePattern(subdomain, { mode: "domain" }), "*://*.example.com/*");
   const ipv6 = parseSiteUrl("http://[::1]:8080/");
-  assert.equal(buildScopePattern(ipv6, { mode: "origin" }), "http://[::1]/*");
+  assert.equal(buildScopePattern(ipv6, { mode: "origin" }), "*://[::1]/*");
 });
 
 test("isProtectedCookie matches exact name + stripped domain only", () => {

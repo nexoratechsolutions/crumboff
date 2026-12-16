@@ -4,7 +4,7 @@
 // (headless cannot answer real permission prompts, same disclosure as
 // run.mjs) and patches tabs.query in the popup page so activeTab()
 // resolves to the seeded site tab. Shipped code is untouched.
-import { chromium } from "./node_modules/playwright-core/index.mjs";
+import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,7 +33,7 @@ const context = await chromium.launchPersistentContext(profileDir, {
   args: [`--load-extension=${extDir}`, `--disable-extensions-except=${extDir}`, "--no-sandbox", "--disable-dev-shm-usage"],
 });
 try {
-  const sw = await context.waitForEvent("serviceworker", { timeout: 15000 });
+  const sw = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker", { timeout: 15000 });
   const extensionId = new URL(sw.url()).host;
   await context.addCookies([
     { name: "sid", value: "v1", url: origin + "/" },

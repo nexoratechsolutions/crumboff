@@ -6,6 +6,7 @@ import { listCookies, deleteCookie, deleteCookies } from "../core/cookies.js";
 import { inspectPageStorage, clearPageStorageType, deleteLocalStorageKey } from "../core/page-storage.js";
 import { cleanSite, STORAGE_TYPES, TYPE_LABELS } from "../core/cleaner.js";
 import { loadSettings, loadLastCleanup, saveSettings } from "../shared/settings.js";
+import { requestScopePermission as requestSitePermission } from "../core/permissions.js";
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -19,6 +20,7 @@ const state = {
   cookies: [],           // metadata list for current scope
   cookieSelection: new Set(), // cookieKeys checked in the cookie manager
   cookiesError: null,
+  permissionNeeded: false,
   page: null,            // inspectPageStorage result or null
   pageError: null,
   localEntries: null,
@@ -90,40 +92,39 @@ function neededOriginPattern() {
   return buildScopePattern(state.site, state.scope);
 }
 
-async function refreshPermissionBanner() {
+function updatePermissionBanner() {
   const banner = $("#permBanner");
   if (!state.site || !B.hasPermissions()) { banner.hidden = true; return; }
-  const pattern = neededOriginPattern();
-  try {
-    const granted = await B.permissionsContains({ origins: [pattern] });
-    banner.hidden = granted;
-    if (!granted) {
-      banner.querySelector("p").textContent =
-        `CrumbOff needs your permission to access cookies for ${state.scope.mode === "domain" ? state.scope.domain : state.site.hostname}. Access stays on this device: nothing is transmitted.`;
-    }
-  } catch { banner.hidden = true; }
+  const needed = !!state.permissionNeeded;
+  banner.hidden = !needed;
+  if (needed) {
+    const target = state.scope.mode === "domain"
+      ? (state.scope.domain || suggestRegistrableDomain(state.site.hostname))
+      : state.site.hostname;
+    banner.querySelector("p").textContent =
+      `CrumbOff needs your permission to access cookies for ${target}. Access stays on this device: nothing is transmitted.`;
+  }
 }
 
 async function ensurePermission() {
   if (!state.site || !B.hasPermissions()) return true;
-  const pattern = neededOriginPattern();
-  if (await B.permissionsContains({ origins: [pattern] })) return true;
-  try {
-    const granted = await B.permissionsRequest({ origins: [pattern] });
-    if (granted) await refreshPermissionBanner();
-    return granted;
-  } catch { return false; }
+  try { return await requestSitePermission(state.site, state.scope); }
+  catch { return false; }
 }
 
 /* ---------- loading data ---------- */
 
 async function refreshCookies() {
   if (!state.site) return;
-  const { cookies, error } = await listCookies(state.site, state.scope, {
+  // listCookies performs the single permission check for this refresh and
+  // returns permissionNeeded instead of a silent empty list.
+  const { cookies, error, permissionNeeded } = await listCookies(state.site, state.scope, {
     includeValues: !!state.settings?.showCookieValues,
+    storeId: state.tab?.cookieStoreId ?? null,
   });
   state.cookies = cookies;
   state.cookiesError = error;
+  state.permissionNeeded = !!permissionNeeded;
   // Precompute identity/search strings once per load: search typing
   // and selection syncs otherwise rebuild them for every cookie on
   // every keystroke (visible lag on sites with thousands of cookies).
@@ -176,6 +177,7 @@ async function refreshLastCleanup() {
 
 function cookieSubText() {
   if (state.cookiesError) return "Unavailable: see permission notice";
+  if (state.permissionNeeded) return "Permission needed — click Grant access";
   const n = state.cookies.length;
   return n === 0 ? "None in scope" : `${formatCount(n)} cookie${n === 1 ? "" : "s"}`;
 }
@@ -202,7 +204,7 @@ function pageSubText(type) {
 }
 
 function isRowUnavailable(type) {
-  if (type === "cookies") return !!state.cookiesError;
+  if (type === "cookies") return !!state.cookiesError || !!state.permissionNeeded;
   if (state.pageError) return true;
   if (!state.page) return true;
   return !state.page.supported[type];
@@ -210,7 +212,7 @@ function isRowUnavailable(type) {
 
 function totalSummary() {
   const parts = [];
-  if (!state.cookiesError && state.cookies.length) parts.push(`${state.cookies.length} cookies`);
+  if (!state.cookiesError && !state.permissionNeeded && state.cookies.length) parts.push(`${state.cookies.length} cookies`);
   if (state.page && !state.pageError) {
     const c = state.page.counts;
     if (typeof c.localStorage === "number" && c.localStorage) parts.push(`${formatCount(c.localStorage)} LS keys`);
@@ -230,6 +232,7 @@ function renderRows() {
   const signature = [...state.selected].sort().join(",")
     + "|" + state.scope.mode + "|" + (state.scope.domain || "")
     + "|" + state.cookies.length + "|" + (state.cookiesError || "")
+    + "|" + (state.permissionNeeded ? "perm-needed" : "")
     + "|" + (counts ? [counts.localStorage, counts.sessionStorage, counts.indexedDB, counts.cacheStorage, counts.serviceWorkers].join("/") : "-")
     + "|" + (sup ? [sup.localStorage, sup.sessionStorage, sup.indexedDB, sup.cacheStorage, sup.serviceWorkers].map(Boolean).join("/") : "-")
     + "|" + (state.page?.localBytesApprox || 0)
@@ -369,16 +372,21 @@ function reportResults(results) {
   else toast(`Nothing was cleaned. ${failures.join(" ")}`, "error");
 }
 
-async function doClean(types) {
+async function doClean(types, { cookieAccessGranted = null } = {}) {
   if (state.busy) return;
   setBusy(true, "Cleaning…");
   try {
-    if (types.has("cookies")) {
-      const granted = await ensurePermission();
-      if (!granted) toast("Cookie access was not granted: cookies were skipped. Page storage cleanup continues where possible.", "warn");
+    const runTypes = new Set(types);
+    if (runTypes.has("cookies")) {
+      const granted = cookieAccessGranted === null ? await ensurePermission() : cookieAccessGranted;
+      if (!granted) {
+        runTypes.delete("cookies");
+        toast("Cookie access was not granted: cookies were skipped. Page storage cleanup continues where possible.", "warn");
+        if (runTypes.size === 0) return;
+      }
     }
     const { results } = await cleanSite({
-      tab: state.tab, site: state.site, scope: state.scope, types,
+      tab: state.tab, site: state.site, scope: state.scope, types: runTypes,
       protectedCookies: state.settings?.protectedCookies || [],
     });
     reportResults(results);
@@ -396,6 +404,16 @@ async function clearOneType(type, rowEl) {
     toast("No active tab to run page cleanup in.", "error");
     return;
   }
+  if (type === "cookies" && B.hasPermissions()) {
+    // Gesture-safe: permissions.request() is the FIRST async call in this
+    // click handler (no awaited contains() before it).
+    let granted = false;
+    try { granted = await requestSitePermission(state.site, state.scope); } catch { granted = false; }
+    if (!granted) { toast("Cookie access was not granted.", "error"); return; }
+    if (state.permissionNeeded) {
+      try { await refreshCookies(); renderRows(); updatePermissionBanner(); } catch { /* keep UI responsive */ }
+    }
+  }
   const label = TYPE_LABELS[type];
   const body = type === "cookies"
     ? `Delete cookies for ${describeScope(state.site, state.scope)}?\n\nCurrently detected: ${state.cookies.length}. This cannot be undone.`
@@ -405,8 +423,7 @@ async function clearOneType(type, rowEl) {
   setBusy(true, `Clearing ${label}…`);
   try {
     if (type === "cookies") {
-      const granted = await ensurePermission();
-      if (!granted) { toast("Cookie access was not granted.", "error"); return; }
+      // Permission was requested/verified as the first async call above.
       const r = await cleanSite({ tab: state.tab, site: state.site, scope: state.scope, types: ["cookies"], protectedCookies: state.settings?.protectedCookies || [] });
       reportResults(r.results);
     } else {
@@ -426,9 +443,24 @@ async function clearOneType(type, rowEl) {
 
 async function cleanSelected() {
   if (!state.site || state.busy || state.selected.size === 0) return;
-  const labels = [...state.selected].map((t) => TYPE_LABELS[t]);
+  const types = new Set(state.selected);
+  let cookieAccessGranted = null;
+  if (types.has("cookies") && B.hasPermissions()) {
+    // Gesture-safe: permissions.request() is the FIRST async browser call
+    // in this click handler, before the confirmation modal awaits.
+    try { cookieAccessGranted = await requestSitePermission(state.site, state.scope); }
+    catch { cookieAccessGranted = false; }
+    if (cookieAccessGranted) {
+      try { await refreshCookies(); renderRows(); updatePermissionBanner(); } catch { /* keep UI responsive */ }
+    } else {
+      types.delete("cookies");
+      toast("Cookie access was not granted: cookies will be skipped.", "warn");
+      if (types.size === 0) { renderRows(); return; }
+    }
+  }
+  const labels = [...types].map((t) => TYPE_LABELS[t]);
   if (!(await maybeConfirm("Clean this site?", scopeWarningText(labels), "Clean"))) return;
-  await doClean(new Set(state.selected));
+  await doClean(types, { cookieAccessGranted });
 }
 
 /* ---------- cookies view ---------- */
@@ -642,7 +674,7 @@ function renderScope() {
 async function refreshAll() {
   await Promise.all([refreshCookies(), refreshPage(false)]);
   renderRows();
-  await refreshPermissionBanner();
+  updatePermissionBanner();
 }
 
 function showStateBox(title, body) {
@@ -723,9 +755,14 @@ async function openSettings() {
 }
 
 $("#grantBtn").addEventListener("click", async () => {
+  if (!state.site) return;
   setBusy(true, "Requesting permission…");
   try {
-    const granted = await ensurePermission();
+    // Gesture-safe: requestSitePermission() is the FIRST async browser call
+    // here. Awaiting permissions.contains() first would consume the click's
+    // user-input handler and Firefox would reject permissions.request().
+    let granted = false;
+    try { granted = await requestSitePermission(state.site, state.scope); } catch { granted = false; }
     toast(granted ? "Permission granted." : "Permission denied: cookie listing may be limited.", granted ? "ok" : "error");
     if (granted) await refreshAll();
   } finally { setBusy(false); }
@@ -805,10 +842,17 @@ $("#autoCleanToggle")?.addEventListener("change", async (ev) => {
   const rules = state.settings.autoCleanHosts || [];
   if (ev.target.checked) {
     let granted = false;
-    try { granted = await B.permissionsRequest({ permissions: ["tabs"] }); } catch { granted = false; }
+    try {
+      // Gesture-safe: ONE combined request (tabs + per-site cookie access)
+      // as the first async browser call in this change handler.
+      granted = await B.permissionsRequest({
+        permissions: ["tabs"],
+        origins: [buildScopePattern(state.site, { mode: "origin" })],
+      });
+    } catch { granted = false; }
     if (!granted) {
       ev.target.checked = false;
-      toast("Auto-clean needs the tabs permission to notice when a tab closes. Nothing was changed.", "error");
+      toast("Auto-clean needs the tabs permission and cookie access for this site to notice when a tab closes and clean it. Nothing was changed.", "error");
       return;
     }
     try {

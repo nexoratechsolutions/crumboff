@@ -4,9 +4,11 @@
 Free (MIT), no ads, no accounts, no server. Everything runs locally.
 
 **Will it delete another site's data?**
-No. Origin mode matches the exact host. Domain mode matches only the
-domain you typed/confirmed and its subdomains (dot-bounded, so look-alike
-domains like `evilexample.com` never match `example.com`). Page storage
+No. Origin mode matches the cookies the active page actually sends: its
+own host plus parent-domain cookies (e.g. `Domain=.example.com` on
+`shop.example.com`). Domain mode matches only the domain you
+typed/confirmed and its subdomains (dot-bounded, so look-alike domains
+like `evilexample.com` never match `example.com`). Page storage
 (Local Storage, IndexedDB, caches) can only be cleared for the active
 origin; browsers enforce that isolation.
 

@@ -16,8 +16,14 @@ export const TYPE_LABELS = {
   serviceWorkers: "Service Workers",
 };
 
-async function cleanCookies(site, scope, protectedCookies) {
-  const { cookies, error } = await listCookies(site, scope);
+async function cleanCookies(site, scope, protectedCookies, storeId = null) {
+  const { cookies, error, permissionNeeded } = await listCookies(site, scope, { storeId });
+  if (permissionNeeded) {
+    return {
+      status: "unsupported", deleted: 0, skippedProtected: 0,
+      message: "Host permission for this site is required to list cookies.",
+    };
+  }
   const deletable = cookies.filter((c) => !isProtectedCookie(c, protectedCookies));
   const skippedProtected = cookies.length - deletable.length;
   if (error) {
@@ -59,7 +65,7 @@ export async function cleanSite({ tab, site, scope, types, protectedCookies = []
   // take the other results down with it.
   const jobs = [];
   if (selected.has("cookies")) {
-    jobs.push(cleanCookies(site, scope, protectedCookies)
+    jobs.push(cleanCookies(site, scope, protectedCookies, tab?.cookieStoreId ?? null)
       .then((r) => ["cookies", r])
       .catch(() => ["cookies", { status: "error", message: "Cookie cleanup could not finish." }]));
   }

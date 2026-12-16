@@ -6,10 +6,12 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 // Drive the classic background script in a vm context with a stub chrome.
-function loadBackground({ settings, cookies, sharedStore, sharedJar }) {
+function loadBackground({ settings, cookies, sharedStore, sharedJar, permissionsGranted, rejectPartitionKey = false }) {
   const listeners = {};
   const store = sharedStore || new Map(Object.entries(settings || {}));
-  const jar = sharedJar || cookies.map((c) => ({ ...c, storeId: "0" }));
+  const jar = sharedJar || (cookies || []).map((c) => ({ ...c, storeId: "0" }));
+  const getAllCalls = [];
+  const permissionCalls = [];
   const chrome = {
     runtime: {
       lastError: null,
@@ -36,6 +38,17 @@ function loadBackground({ settings, cookies, sharedStore, sharedJar }) {
     },
     cookies: {
       getAll(query, cb) {
+        getAllCalls.push(query);
+        if (rejectPartitionKey && Object.prototype.hasOwnProperty.call(query, "partitionKey")) {
+          const message = 'Type error for parameter details (Unexpected property "partitionKey")';
+          if (cb) {
+            chrome.runtime.lastError = { message };
+            cb(undefined);
+            chrome.runtime.lastError = null;
+            return undefined;
+          }
+          return Promise.reject(new Error(message));
+        }
         const domain = (query.domain || "").toLowerCase();
         const out = jar.filter((c) => {
           const d = c.domain.replace(/^\./, "").toLowerCase();
@@ -56,12 +69,22 @@ function loadBackground({ settings, cookies, sharedStore, sharedJar }) {
       },
     },
   };
+  if (permissionsGranted !== undefined) {
+    chrome.permissions = {
+      contains(query, cb) {
+        permissionCalls.push(query);
+        const value = !!permissionsGranted;
+        if (cb) { cb(value); return undefined; }
+        return Promise.resolve(value);
+      },
+    };
+  }
   const sandbox = { chrome, console, URL, Promise, Date, JSON, Object, Array, Math };
   sandbox.globalThis = sandbox;
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "background", "background.js"), "utf8");
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
-  return { listeners, store, jar };
+  return { listeners, store, jar, getAllCalls, permissionCalls };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 30));
@@ -76,7 +99,7 @@ test("background seeds defaults on install", async () => {
 });
 
 test("auto-clean deletes host cookies on tab close, keeps protected, records history", async () => {
-  const { listeners, store, jar } = loadBackground({
+  const { listeners, store, jar, getAllCalls } = loadBackground({
     settings: {
       "crumboff.settings.v1": {
         autoCleanHosts: [{ host: "shop.example.com" }],
@@ -99,6 +122,90 @@ test("auto-clean deletes host cookies on tab close, keeps protected, records his
   assert.equal(history[0].automatic, true);
   assert.equal(history[0].cookieCountBefore, 1);
   assert.equal(history[0].skippedProtected, 1);
+  assert.equal(history[0].statuses.cookies, "ok");
+  assert.equal(JSON.stringify(getAllCalls[0]), JSON.stringify({ domain: "shop.example.com", partitionKey: {} }));
+});
+
+test("auto-clean without host grant deletes nothing and records unsupported + permissionNeeded", async () => {
+  const { listeners, store, jar, getAllCalls, permissionCalls } = loadBackground({
+    settings: {
+      "crumboff.settings.v1": {
+        autoCleanHosts: [{ host: "shop.example.com" }],
+        protectedCookies: [],
+      },
+    },
+    cookies: [
+      { name: "track", value: "t", domain: "shop.example.com", path: "/" },
+      { name: "other", value: "o", domain: "other.test", path: "/" },
+    ],
+    permissionsGranted: false,
+  });
+  listeners.updated(7, { url: "https://shop.example.com/cart" }, { id: 7, url: "https://shop.example.com/cart" });
+  listeners.removed(7, {});
+  await flush(); await flush();
+  assert.deepEqual(jar.map((c) => c.name).sort(), ["other", "track"], "no cookies deleted without grant");
+  assert.equal(getAllCalls.length, 0, "no getAll call when host permission is missing");
+  assert.equal(permissionCalls.length, 1);
+  assert.equal(JSON.stringify(permissionCalls[0]), JSON.stringify({ origins: ["*://shop.example.com/*"] }));
+  const history = store.get("crumboff.history.v1") || [];
+  assert.equal(history.length, 1);
+  assert.equal(history[0].statuses.cookies, "unsupported");
+  assert.equal(history[0].permissionNeeded, true);
+  assert.equal(history[0].cookiesDeleted, 0);
+  assert.ok(history[0].durationMs >= 0);
+  assert.equal(history[0].automatic, true);
+});
+
+test("auto-clean with grant: partitionKey query, exact host deleted, parent-domain + protected kept", async () => {
+  const { listeners, store, jar, getAllCalls, permissionCalls } = loadBackground({
+    settings: {
+      "crumboff.settings.v1": {
+        autoCleanHosts: [{ host: "shop.example.com" }],
+        protectedCookies: [{ name: "keep", domain: "shop.example.com" }],
+      },
+    },
+    cookies: [
+      { name: "track", value: "t", domain: "shop.example.com", path: "/" },
+      { name: "keep", value: "k", domain: "shop.example.com", path: "/" },
+      { name: "sharedparent", value: "p", domain: ".example.com", path: "/" },
+      { name: "other", value: "o", domain: "other.test", path: "/" },
+    ],
+    permissionsGranted: true,
+  });
+  listeners.updated(7, { url: "https://shop.example.com/cart" }, { id: 7, url: "https://shop.example.com/cart" });
+  listeners.removed(7, {});
+  await flush(); await flush();
+  assert.equal(JSON.stringify(permissionCalls[0]), JSON.stringify({ origins: ["*://shop.example.com/*"] }));
+  assert.equal(getAllCalls.length, 1);
+  assert.equal(JSON.stringify(getAllCalls[0]), JSON.stringify({ domain: "shop.example.com", partitionKey: {} }));
+  assert.deepEqual(jar.map((c) => c.name).sort(), ["keep", "other", "sharedparent"]);
+  const history = store.get("crumboff.history.v1") || [];
+  assert.equal(history[0].statuses.cookies, "ok");
+  assert.equal(history[0].cookiesDeleted, 1);
+  assert.equal(history[0].skippedProtected, 1);
+  assert.equal(history[0].permissionNeeded, undefined);
+});
+
+test("auto-clean retries exactly once without partitionKey when the engine rejects it", async () => {
+  const { listeners, store, jar, getAllCalls } = loadBackground({
+    settings: {
+      "crumboff.settings.v1": { autoCleanHosts: [{ host: "shop.example.com" }], protectedCookies: [] },
+    },
+    cookies: [{ name: "track", value: "t", domain: "shop.example.com", path: "/" }],
+    permissionsGranted: true,
+    rejectPartitionKey: true,
+  });
+  listeners.updated(7, { url: "https://shop.example.com/cart" }, { id: 7, url: "https://shop.example.com/cart" });
+  listeners.removed(7, {});
+  await flush(); await flush();
+  assert.equal(getAllCalls.length, 2, "one rejected query + one bounded retry");
+  assert.equal(JSON.stringify(getAllCalls[0]), JSON.stringify({ domain: "shop.example.com", partitionKey: {} }));
+  assert.equal(JSON.stringify(getAllCalls[1]), JSON.stringify({ domain: "shop.example.com" }));
+  assert.ok(!("partitionKey" in getAllCalls[1]));
+  assert.equal(jar.length, 0);
+  const history = store.get("crumboff.history.v1") || [];
+  assert.equal(history[0].statuses.cookies, "ok");
+  assert.equal(history[0].cookiesDeleted, 1);
 });
 
 test("auto-clean survives a background restart (persisted tab hosts)", async () => {

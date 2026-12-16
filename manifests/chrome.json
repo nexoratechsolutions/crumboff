@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CrumbOff - Leave no crumbs",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Delete cookies, Local Storage, IndexedDB and cache data for ONE website without touching any other site. Runs 100% locally; no telemetry, no ads, no remote code.",
   "homepage_url": "https://nexoratechsolutions.github.io/crumboff/",
   "minimum_chrome_version": "116",

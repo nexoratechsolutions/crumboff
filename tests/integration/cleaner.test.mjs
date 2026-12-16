@@ -38,14 +38,16 @@ async function setup({ granted = true } = {}) {
 
 const names = (fake) => fake._cookies.map((c) => c.name).sort();
 
-test("origin cookie cleanup removes only exact-host cookies (incl. partitioned), preserves rest", async () => {
+test("origin cookie cleanup removes host-only + parent-domain cookies (incl. partitioned), preserves rest", async () => {
   const { fake, tab, site } = await setup();
   const { cleanSite } = await import("../../src/core/cleaner.js");
   const { results, summary } = await cleanSite({ tab, site, scope: { mode: "origin" }, types: ["cookies"], recordHistory: false });
   assert.equal(results.cookies.status, "ok");
-  assert.equal(results.cookies.deleted, 2); // sid + chips
-  assert.equal(summary.cookiesDeleted, 2);
-  assert.deepEqual(names(fake), ["blogid", "evil", "prefs", "track"]);
+  // sid (host-only), prefs (Domain=.example.com parent cookie sent to the
+  // tab), chips (partitioned host-only). blog.example.com is not sent.
+  assert.equal(results.cookies.deleted, 3);
+  assert.equal(summary.cookiesDeleted, 3);
+  assert.deepEqual(names(fake), ["blogid", "evil", "track"]);
 });
 
 test("domain cookie cleanup removes domain + subdomains, preserves unrelated & look-alike", async () => {
@@ -57,10 +59,12 @@ test("domain cookie cleanup removes domain + subdomains, preserves unrelated & l
   assert.deepEqual(names(fake), ["evil", "track"]);
 });
 
-test("without host permission, cookies read as empty (Chrome behaviour) — no fake deletions claimed", async () => {
+test("without host permission, cookie cleanup reports unsupported (not a fake ok/0) — jar untouched", async () => {
   const { fake, tab, site } = await setup({ granted: false });
   const { cleanSite } = await import("../../src/core/cleaner.js");
   const { results } = await cleanSite({ tab, site, scope: { mode: "origin" }, types: ["cookies"], recordHistory: false });
+  assert.equal(results.cookies.status, "unsupported");
+  assert.match(results.cookies.message, /permission/i);
   assert.equal(results.cookies.deleted, 0);
   assert.equal(fake._cookies.length, 6); // untouched
 });
@@ -122,7 +126,7 @@ test("protected cookies are skipped by bulk clean and counted", async () => {
     recordHistory: false,
   });
   assert.equal(results.cookies.status, "ok");
-  assert.equal(results.cookies.deleted, 1); // chips only
+  assert.equal(results.cookies.deleted, 2); // prefs + chips
   assert.equal(results.cookies.skippedProtected, 1); // sid kept
   assert.ok(names(fake).includes("sid"));
   assert.ok(!names(fake).includes("chips"));
@@ -135,12 +139,13 @@ test("all cookies protected: nothing deleted, honest note", async () => {
     tab, site, scope: { mode: "origin" }, types: ["cookies"],
     protectedCookies: [
       { name: "sid", domain: "shop.example.com" },
+      { name: "prefs", domain: ".example.com" },
       { name: "chips", domain: "shop.example.com" },
     ],
     recordHistory: false,
   });
   assert.equal(results.cookies.deleted, 0);
-  assert.equal(results.cookies.skippedProtected, 2);
+  assert.equal(results.cookies.skippedProtected, 3);
   assert.equal(fake._cookies.length, 6);
 });
 

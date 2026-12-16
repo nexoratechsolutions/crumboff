@@ -13,8 +13,9 @@ this document is the ready-to-submit pack, not a claim of approval.
 | Firefox AMO | `dist/crumboff-firefox.zip` | MV3 + `browser_specific_settings.gecko` (id `crumboff@crumboff.dev`, min FF 142) |
 | Brave | Chrome zip via "load unpacked"/store as Chromium build | Brave inherits Chrome Web Store builds where enabled |
 
-Icons: 16/32/48/128 PNG in `src/assets/` (rendered from
-`assets/branding/crumboff-icon.svg` by `scripts/render-brand.mjs`).
+Icons: 16/32/48/128 PNG in `src/assets/` (transparent glyphs rendered by
+`scripts/render-brand.mjs` from `assets/branding/crumboff-toolbar-small.svg`
+for 16px and `assets/branding/crumboff-toolbar.svg` for 32/48/128).
 Store screenshots: `tests/e2e/screenshots/`
 (popup.png, options.png from the Chromium E2E run; retake at store
 resolution if the store asks for larger images).
@@ -35,7 +36,8 @@ Delete cookies, Local Storage, IndexedDB and cache data for ONE website: without
 > service workers. Tick what you want gone and press "Clean this site".
 > Nothing else is touched.
 >
-> • Exact-origin mode cleans only the active tab's host.
+> • This-site mode cleans the cookies the active tab's page sends (its host
+>   plus parent-domain cookies, e.g. Domain=.example.com on shop.example.com).
 > • Entire-domain mode also removes cookies set by subdomains (with a
 >   clear warning first). Page storage stays origin-scoped: that's how
 >   browsers isolate it, and CrumbOff tells you so.

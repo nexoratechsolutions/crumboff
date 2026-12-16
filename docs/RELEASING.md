@@ -21,7 +21,9 @@ Optional WASM (not shipped by default; see BENCHMARKS.md):
 `bash scripts/build-wasm.sh` then `CRUMBOFF_SHIP_WASM=1 npm run build`.
 
 Brand assets: `node scripts/render-brand.mjs` regenerates the PNG icons
-and social preview from `assets/branding/*.svg` (needs the root
+(16px from `assets/branding/crumboff-toolbar-small.svg`, 32/48/128 from
+`assets/branding/crumboff-toolbar.svg`, on a transparent background) and
+the social preview from `assets/branding/*.svg` (needs the root
 `playwright-core` dev dependency and a Chromium build).
 
 ## Store submission

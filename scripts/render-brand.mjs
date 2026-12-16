@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Render brand SVGs in real Chromium (served over a local HTTP server so
 // top-level SVG documents render exactly):
-//  - extension PNG icons (16/32/48/128) from assets/branding/crumboff-icon.svg
+//  - extension PNG icons (16/32/48/128) from assets/branding/crumboff-toolbar-small.svg (16px)
+//    and assets/branding/crumboff-toolbar.svg (32/48/128), on a transparent background
 //  - social-preview.png (1200x630)
 //  - QA renders of every variant into a temp dir for visual inspection
 import { chromium } from "playwright-core";
@@ -30,17 +31,18 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 const browser = await chromium.launch({ channel: "chromium", headless: true, args: ["--no-sandbox"] });
 
-async function renderSvg(svgRelPath, width, height, outPath) {
+async function renderSvg(svgRelPath, width, height, outPath, { transparent = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height } });
   await page.goto(`${base}/${svgRelPath}`);
   await page.waitForTimeout(150);
-  await page.screenshot({ path: outPath, clip: { x: 0, y: 0, width, height } });
+  await page.screenshot({ path: outPath, clip: { x: 0, y: 0, width, height }, omitBackground: transparent });
   await page.close();
   console.log(`rendered ${outPath} (${width}x${height})`);
 }
 
 for (const size of [16, 32, 48, 128]) {
-  await renderSvg("assets/branding/crumboff-icon.svg", size, size, join(root, "src", "assets", `icon${size}.png`));
+  const svg = size === 16 ? "assets/branding/crumboff-toolbar-small.svg" : "assets/branding/crumboff-toolbar.svg";
+  await renderSvg(svg, size, size, join(root, "src", "assets", `icon${size}.png`), { transparent: true });
 }
 await renderSvg("assets/branding/social-preview.svg", 1200, 630, join(brand, "social-preview.png"));
 await renderSvg("assets/branding/crumboff-logo.svg", 640, 170, join(qaDir, "logo-dark.png"));

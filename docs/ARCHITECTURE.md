@@ -36,11 +36,16 @@ tests/
 ## Data flow (one cleanup)
 
 1. Popup opens → `tabs.query({active})` (via `activeTab`) → `parseSiteUrl`.
-2. Counts: `cookies.getAll` filtered client-side by exact scope rules;
-   page counts via one injected `pageInspectStorage` + one async-counts
-   call in the active tab.
-3. Host permission for the site/domain is requested **only** when the
-   user grants it (banner button): Chrome needs it to expose cookies.
+2. Counts: ONE `cookies.getAll` per refresh (`{url}` for origin mode,
+   including parent-domain cookies the page sends; `{domain}` for domain
+   mode), O(n) client-side scope filter + identity dedupe; missing host
+   permission returns an explicit permission-needed state with zero
+   getAll calls. Page counts via one injected `pageInspectStorage` + one
+   async-counts call in the active tab.
+3. Host permission for the site/domain is optional per-site and requested
+   synchronously from the user's click (gesture-safe; no awaited contains
+   first). The optional grant is the site's root wildcard because Chrome
+   filters cookies by cookie-host permission.
 4. Cleaning: cookies deleted one-by-one with post-delete verification;
    page storage cleared by injected functions that can only touch the
    tab's own origin (browser-enforced isolation).
@@ -50,8 +55,10 @@ tests/
 
 ## Scope semantics (important)
 
-- **Origin mode**: cookies whose stripped domain equals the tab hostname.
-  Page storage: always this exact origin.
+- **Origin mode**: cookies the active page sends — host-only cookies for
+  the tab hostname plus parent-domain cookies (`Domain=.example.com` on
+  `shop.example.com`); sibling subdomain cookies never match. Page
+  storage: always this exact origin.
 - **Domain mode**: cookies whose stripped domain is the chosen domain or
   a subdomain of it (dot-bounded, so `evilexample.com` never matches
   `example.com`), plus the tab must be inside that domain. Page storage

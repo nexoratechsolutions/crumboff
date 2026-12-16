@@ -2,20 +2,77 @@
 // Values are read only when the caller explicitly asks (settings opt-in);
 // by default callers receive metadata with values stripped.
 import { B } from "../shared/browser-api.js";
-import { buildCookieRemoveUrl, cookieInScope, stripHostBrackets, stripLeadingDot, suggestRegistrableDomain } from "../shared/domain.js";
+import { buildCookieRemoveUrl, buildScopePattern, cookieInScope, stripHostBrackets, stripLeadingDot, suggestRegistrableDomain } from "../shared/domain.js";
 // NOTE: a Rust/WASM bulk filter exists (rust/crumboff-core, wasm/bridge.js)
 // but benchmarks (docs/BENCHMARKS.md) show the JS mirror is faster at every
 // realistic size, so production filtering stays in JS. Do not re-enable
 // without new measurements beating: JS 20k domains = 2.1ms vs WASM 5.9ms.
 
 /**
+ * Full identity key for deduping cookies returned by a query.
+ * Partition key is normalized to the fields that identify its bucket.
+ */
+function partitionKeyId(pk) {
+  if (!pk || typeof pk !== "object") return "";
+  return `${pk.topLevelSite ?? ""}|${pk.hasCrossSiteAncestor ? 1 : 0}`;
+}
+
+function cookieIdentity(c) {
+  return `${c.name || ""}|${stripHostBrackets(stripLeadingDot(c.domain || "")).toLowerCase()}|${c.path || "/"}|${c.storeId ?? ""}|${partitionKeyId(c.partitionKey)}`;
+}
+
+/** URL to use for an origin-mode cookies.getAll({url}) query. */
+function siteQueryUrl(site) {
+  const href = site?.url && typeof site.url === "object" && typeof site.url.href === "string"
+    ? site.url.href
+    : typeof site?.url === "string" ? site.url
+    : site?.origin ? `${site.origin}/`
+    : `${site.protocol || "http:"}//${site.host || site.hostname}/`;
+  try {
+    const u = new URL(href);
+    u.hash = "";
+    return u.href;
+  } catch { return href; }
+}
+
+/**
+ * Single cookies.getAll call for listCookies/verification, with a bounded
+ * one-retry fallback ONLY when the engine rejects the partitionKey query
+ * property (Chrome 116-118, older Firefox builds). Passing
+ * partitionKey:{} asks for partitioned cookies too; without it engines omit
+ * them from results and verification could miss a surviving partitioned
+ * cookie. Never retries on other errors (permission/IPC errors surface).
+ */
+async function queryCookies(baseQuery) {
+  const query = { ...baseQuery, partitionKey: {} };
+  try {
+    return await B.cookiesGetAll(query);
+  } catch (e) {
+    const msg = String(e?.message || e || "");
+    if (!/partition/i.test(msg)) throw e;
+    const { partitionKey, ...withoutPartition } = query;
+    void partitionKey;
+    return B.cookiesGetAll(withoutPartition);
+  }
+}
+
+/**
  * List cookies visible to the extension for a site/scope.
  * Returns metadata only (value:null) unless includeValues is true.
- * Partitioned cookies are included when the browser exposes them
- * (cookie.partitionKey, Chrome 120+); otherwise they simply don't appear -
- * we never pretend otherwise.
+ * One browser query per call:
+ *  - origin mode: getAll({url: <tab url>, partitionKey:{}, storeId?}) -
+ *    browser-indexed applicability: host-only + parent-domain cookies the
+ *    page actually sends. (A {domain} query never returns parent-domain
+ *    cookies and would silently miss Domain=.example.com.)
+ *  - domain mode: getAll({domain: <domain>, partitionKey:{}, storeId?}) -
+ *    the domain and all its subdomains.
+ * Missing host permission is reported explicitly as permissionNeeded:true
+ * with ZERO cookies.getAll calls; callers must never render that as
+ * "0 cookies / None in scope".
+ * Partitioned cookies are included when the browser returns them;
+ * partitionKey is preserved verbatim.
  */
-export async function listCookies(site, scope, { includeValues = false } = {}) {
+export async function listCookies(site, scope, { includeValues = false, storeId = null } = {}) {
   const queryDomain = scope.mode === "domain"
     ? stripHostBrackets(scope.domain || suggestRegistrableDomain(site.hostname))
     : stripHostBrackets(site.hostname);
@@ -25,30 +82,57 @@ export async function listCookies(site, scope, { includeValues = false } = {}) {
     hostname: site.hostname,
     domain: scope.mode === "domain" ? queryDomain : undefined,
   };
+  const pattern = buildScopePattern(site, scope);
+  // One permission check shared with the popup banner. The browser silently
+  // returns [] from cookies.getAll without this host grant, so gating here
+  // is the only way to distinguish "no cookies" from "not allowed to read".
+  let permissionNeeded = false;
+  if (B.hasPermissions()) {
+    try {
+      permissionNeeded = !(await B.permissionsContains({ origins: [pattern] }));
+    } catch {
+      permissionNeeded = true;
+    }
+  }
+  if (permissionNeeded) {
+    return { cookies: [], error: null, supported: true, permissionNeeded: true, pattern };
+  }
+  const baseQuery = scope.mode === "domain"
+    ? { domain: queryDomain }
+    : { url: siteQueryUrl(site) };
+  if (storeId) baseQuery.storeId = storeId;
   let all;
   try {
-    all = await B.cookiesGetAll({ domain: queryDomain });
+    all = await queryCookies(baseQuery);
   } catch (e) {
-    return { cookies: [], error: e?.message || "Could not read cookies.", supported: false };
+    return { cookies: [], error: e?.message || "Could not read cookies.", supported: false, permissionNeeded: false, pattern };
   }
-  // Some browsers ignore the domain filter breadth; always re-filter exactly.
-  const matched = all.filter((c) => cookieInScope(c, effectiveScope));
-  const cookies = matched.map((c) => ({
-    name: c.name,
-    value: includeValues ? c.value : null,
-    domain: c.domain,
-    hostOnlyDomain: stripLeadingDot(c.domain || ""),
-    path: c.path || "/",
-    secure: !!c.secure,
-    httpOnly: !!c.httpOnly,
-    session: !!c.session,
-    expirationDate: typeof c.expirationDate === "number" ? c.expirationDate : null,
-    sameSite: c.sameSite || "unspecified",
-    storeId: c.storeId ?? null,
-    partitionKey: c.partitionKey ?? null,
-  }));
+  // O(n): exact client-side filter + Map dedupe by full cookie identity.
+  const byIdentity = new Map();
+  for (const c of all) {
+    if (!cookieInScope(c, effectiveScope)) continue;
+    const key = cookieIdentity(c);
+    if (!byIdentity.has(key)) byIdentity.set(key, c);
+  }
+  const cookies = [];
+  for (const c of byIdentity.values()) {
+    cookies.push({
+      name: c.name,
+      value: includeValues ? c.value : null,
+      domain: c.domain,
+      hostOnlyDomain: stripLeadingDot(c.domain || ""),
+      path: c.path || "/",
+      secure: !!c.secure,
+      httpOnly: !!c.httpOnly,
+      session: !!c.session,
+      expirationDate: typeof c.expirationDate === "number" ? c.expirationDate : null,
+      sameSite: c.sameSite || "unspecified",
+      storeId: c.storeId ?? null,
+      partitionKey: c.partitionKey ?? null,
+    });
+  }
   cookies.sort((a, b) => a.name.localeCompare(b.name) || a.domain.localeCompare(b.domain));
-  return { cookies, error: null, supported: true };
+  return { cookies, error: null, supported: true, permissionNeeded: false, pattern };
 }
 
 /**
@@ -75,10 +159,13 @@ export async function deleteCookie(cookie) {
   if (removed === null || removed === false) {
     return { ok: false, name: cookie.name, message: "The browser did not remove this cookie." };
   }
-  // Verify: re-read this exact cookie.
+  // Verify: re-read this exact cookie (partitionKey:{} so a partitioned
+  // survivor is visible to verification; storeId keeps stores distinct).
   try {
     const verifyDomain = stripHostBrackets(cookie.hostOnlyDomain || stripLeadingDot(cookie.domain || ""));
-    const after = await B.cookiesGetAll({ domain: verifyDomain });
+    const verifyQuery = { domain: verifyDomain };
+    if (cookie.storeId) verifyQuery.storeId = cookie.storeId;
+    const after = await queryCookies(verifyQuery);
     const stillThere = after.some((c) =>
       c.name === cookie.name &&
       (c.path || "/") === (cookie.path || "/") &&
@@ -175,12 +262,21 @@ export async function deleteCookies(cookies) {
     results.push(entry);
     resultByKey.set(keyOf(cookies[i]), entry);
   });
-  // One verification pass over the affected domains (Map lookup, O(n));
-  // the per-domain reads themselves are independent, so overlap them.
+  // One verification pass over the affected (domain, storeId) groups
+  // (Map lookup, O(n)); partitionKey:{} is passed so partitioned survivors
+  // are seen. The per-group reads are independent, so overlap them.
   try {
-    const domains = [...new Set(cookies.map((c) => stripHostBrackets(c.hostOnlyDomain || stripLeadingDot(c.domain || ""))))];
-    const remainingByDomain = await Promise.all(domains.map(async (domain) => {
-      try { return await B.cookiesGetAll({ domain }); } catch { return []; }
+    const groups = new Map();
+    for (const c of cookies) {
+      const domain = stripHostBrackets(c.hostOnlyDomain || stripLeadingDot(c.domain || ""));
+      const storeId = c.storeId ?? "";
+      const key = `${domain}|${storeId}`;
+      if (!groups.has(key)) groups.set(key, { domain, storeId });
+    }
+    const remainingByDomain = await Promise.all([...groups.values()].map(async ({ domain, storeId }) => {
+      const q = { domain };
+      if (storeId) q.storeId = storeId;
+      try { return await queryCookies(q); } catch { return []; }
     }));
     for (const remaining of remainingByDomain) {
       for (const c of remaining) {

@@ -87,7 +87,9 @@ export function suggestRegistrableDomain(hostname) {
  * Does a cookie (as returned by the cookies API: {name, domain, path, ...})
  * belong to the selected scope?
  * scope: { mode: "origin"|"domain", hostname: string, domain?: string }
- * - origin mode: cookie domain (dot-stripped) === tab hostname exactly.
+ * - origin mode: cookies the active page actually sends — a host-only
+ *   cookie for the tab hostname, or a parent-domain cookie (Domain=.example.com
+ *   on shop.example.com). Sibling/subdomain cookies and look-alikes never match.
  * - domain mode: tab hostname is the domain or a subdomain of `domain`,
  *   and the cookie's stripped domain is `domain` or a subdomain of it,
  *   bounded by a dot so look-alikes (evilexample.com) never match.
@@ -96,9 +98,12 @@ export function cookieInScope(cookie, scope) {
   if (!cookie || typeof cookie.domain !== "string" || !scope) return false;
   const cookieDomain = stripHostBrackets(stripLeadingDot(cookie.domain)).toLowerCase();
   const hostname = stripHostBrackets(scope.hostname || "").toLowerCase();
-  if (!hostname) return false;
+  if (!hostname || !cookieDomain) return false;
   if (scope.mode === "origin") {
-    return cookieDomain === hostname;
+    // Exact host (host-only cookie) or a parent domain the host is under
+    // (Domain=.example.com cookie is sent to sub.example.com). The dot
+    // boundary prevents look-alike domains from matching.
+    return cookieDomain === hostname || hostname.endsWith("." + cookieDomain);
   }
   const domain = (scope.domain || suggestRegistrableDomain(hostname)).toLowerCase();
   const underDomain = (h) => h === domain || h.endsWith("." + domain);
@@ -153,7 +158,19 @@ export function buildScopePattern(site, scope) {
   const originPattern = () => {
     const bare = stripHostBrackets(site.hostname);
     const host = bare.includes(":") ? `[${bare}]` : bare;
-    return `${site.protocol}//${host}/*`;
+    // Scheme wildcard: an http-only grant cannot read Secure/https cookies
+    // sent by the same host, and the cookies API lists both schemes.
+    // Subdomain hosts: Chrome filters cookies.getAll by the cookie's host
+    // permission, so parent-domain cookies (Domain=.example.com on
+    // shop.example.com) are only readable with permission covering that
+    // parent. One wildcard root-domain pattern covers the tab host and all
+    // of its parent-domain cookies in both Chrome and Firefox, while staying
+    // an optional per-site grant (never install-time <all_urls>).
+    const root = suggestRegistrableDomain(bare);
+    if (root && !isIpOrLocalhost(bare) && root.toLowerCase() !== bare.toLowerCase()) {
+      return `*://*.${root}/*`;
+    }
+    return `*://${host}/*`;
   };
   if (scope.mode === "domain") {
     const domain = stripHostBrackets(scope.domain || suggestRegistrableDomain(site.hostname));
@@ -181,7 +198,7 @@ export function isProtectedCookie(cookie, protectedCookies) {
 
 /** Human label for a scope, used in confirmations so scope is never ambiguous. */
 export function describeScope(site, scope) {
-  if (scope.mode === "origin") return `this exact origin (${site.origin})`;
+  if (scope.mode === "origin") return `cookies this site sends (${site.hostname} + parent-domain cookies)`;
   const d = scope.domain || suggestRegistrableDomain(site.hostname);
   return `the entire domain ${d} and all of its subdomains (tab: ${site.origin})`;
 }

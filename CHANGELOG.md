@@ -2,6 +2,45 @@
 
 All notable changes are recorded here. Dates are UTC.
 
+## [1.0.1] - 2026-12-16
+
+### Fixed
+
+- Firefox showed no cookies ("None in scope") while Local Storage
+  worked. The popup awaited a permission check before requesting host
+  access, which consumed the Firefox user-input gesture and made the
+  request reject; without the grant, `cookies.getAll` silently
+  returns an empty list. Permission is now requested synchronously
+  from the click handler, and a missing grant shows an honest
+  "Permission needed" state instead of a fake zero.
+- Origin scope queried by hostname, which structurally missed
+  parent-domain cookies (`Domain=.example.com` sent to a subdomain
+  page — what Cookie-Editor shows). Origin scope now queries the tab
+  URL, returning exactly the cookies the page sends, parent-domain
+  included; domain scope is unchanged.
+- Partitioned (CHIPS) cookies were neither listed nor caught by
+  deletion verification. Listing and verification now request all
+  partitions (`partitionKey: {}`) with a bounded fallback, and the
+  tab's cookie store is honoured.
+- Background auto-clean on tab close silently no-oped without host
+  access; it now checks permission, records an honest `unsupported`
+  status, and the popup toggle requests tabs + host access together.
+
+### Changed
+
+- Toolbar/address-bar icons redesigned: transparent orange-cookie
+  glyphs instead of the black tile, with a simplified bold variant
+  at 16px; favicon and site icon match, and `render-brand.mjs`
+  renders the new transparent variants.
+
+### Performance
+
+- One indexed cookies query per popup refresh (zero when permission
+  is missing), O(n) filtering with identity dedupe, batch deletion
+  verification retained; fake-browser and integration tests now
+  model Firefox/Chrome permission, gesture, partitioning and
+  query-breadth semantics.
+
 ## Unreleased - 2026-12-16 light-buttons and hardening pass
 
 - Lighter buttons throughout: row Clear, presets, Keep/Delete and

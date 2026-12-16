@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CrumbOff toolbar icon">
+  <title>CrumbOff toolbar icon</title>
+  <defs>
+    <radialGradient id="cookie-fill" cx="38%" cy="32%" r="78%">
+      <stop offset="0" stop-color="#F3B155"/>
+      <stop offset="0.55" stop-color="#E79B35"/>
+      <stop offset="1" stop-color="#D98C28"/>
+    </radialGradient>
+    <mask id="bite">
+      <circle cx="27.5" cy="36" r="22.5" fill="#fff"/>
+      <circle cx="45.5" cy="21.5" r="12.8" fill="#000"/>
+    </mask>
+  </defs>
+  <!-- Cookie with a bite taken out -->
+  <circle cx="27.5" cy="36" r="22.5" fill="url(#cookie-fill)" mask="url(#bite)"/>
+  <circle cx="20" cy="31.7" r="3.4" fill="#2A2118"/>
+  <circle cx="33.9" cy="43.5" r="2.9" fill="#2A2118"/>
+  <circle cx="22.1" cy="46.7" r="2.4" fill="#2A2118"/>
+  <circle cx="30.5" cy="30" r="2.6" fill="#2A2118"/>
+  <circle cx="15.2" cy="40.5" r="1.8" fill="#2A2118"/>
+  <!-- Crumbs dissolving away -->
+  <circle cx="54" cy="38" r="3.3" fill="#E79B35"/>
+  <circle cx="57" cy="28.5" r="2.4" fill="#E79B35"/>
+  <circle cx="57.2" cy="43.2" r="1.4" fill="#E79B35"/>
+  <!-- Gold sparkle -->
+  <path d="M53.5 6.2 Q54.2 11.8 59.8 12.5 Q54.2 13.2 53.5 18.8 Q52.8 13.2 47.2 12.5 Q52.8 11.8 53.5 6.2 Z" fill="#D9B64A"/>
+</svg>

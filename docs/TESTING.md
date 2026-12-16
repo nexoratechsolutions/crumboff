@@ -47,8 +47,8 @@ core in the extension context and verifies by re-inspection:
 - selective cleaning removes only the chosen type,
 - blocked IndexedDB (open page connection) errors in ~3 s, then clears
   after release,
-- origin mode keeps domain cookies; domain mode removes domain +
-  subdomain cookies but preserves unrelated domains,
+- origin mode removes host-only + parent-domain cookies sent to the tab;
+  domain mode removes domain + subdomain cookies but preserves unrelated domains,
 - the real popup page loads with zero JS errors (30 ms to ready).
 
 Honest limitation of the harness: headless Chromium cannot answer a

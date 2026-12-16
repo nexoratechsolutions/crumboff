@@ -3,7 +3,8 @@
 //  1. Seed default settings on first install.
 //  2. Opt-in auto-clean: when the user enables "clean cookies when this
 //     tab closes" for a host (popup toggle, requires the optional tabs
-//     permission), delete that host's cookies when its tab closes.
+//     permission + host cookie access for that site), delete that exact
+//     host's cookies when its tab closes.
 //     Listeners are registered unconditionally but only act when a rule
 //     matches; there are no timers or intervals.
 // Classic script (no imports): MV3 service worker in Chrome, non-persistent
@@ -158,34 +159,70 @@
     });
   }
 
+  function hostPermissionPattern(host) {
+    var bare = normHost(host);
+    var urlHost = bare.indexOf(":") !== -1 ? "[" + bare + "]" : bare;
+    return "*://" + urlHost + "/*";
+  }
+
+  function hasHostCookieAccess(host) {
+    // If the permissions API is unavailable, fall back to attempting the
+    // query (old behaviour; may silently return [] on some engines).
+    if (!api.permissions || typeof api.permissions.contains !== "function") return Promise.resolve(true);
+    return call(function (cb) {
+      return api.permissions.contains({ origins: [hostPermissionPattern(host)] }, cb);
+    }).then(function (granted) { return !!granted; }).catch(function () { return false; });
+  }
+
+  function getAllForHost(host) {
+    var baseQuery = { domain: host };
+    var withPartition = { domain: host, partitionKey: {} };
+    return call(function (cb) { return api.cookies.getAll(withPartition, cb); }).catch(function (e) {
+      // One bounded retry for engines rejecting the partitionKey property.
+      if (!/partition/i.test(String(e && e.message || e))) throw e;
+      return call(function (cb) { return api.cookies.getAll(baseQuery, cb); });
+    });
+  }
+
   function cleanCookiesForHost(rawHost, protectedCookies) {
     var host = normHost(rawHost);
-    return call(function (cb) { return api.cookies.getAll({ domain: host }, cb); }).then(function (all) {
-      var exact = (all || []).filter(function (c) { return normHost(c.domain || "") === host; });
-      var targets = exact.filter(function (c) { return !isProtected(c, protectedCookies); });
-      var chain = Promise.resolve({ deleted: 0, failed: 0 });
-      targets.forEach(function (c) {
-        chain = chain.then(function (n) {
-          var scheme = c.secure || c.name.indexOf("__Secure-") === 0 || c.name.indexOf("__Host-") === 0 ? "https" : "http";
-          var bare = normHost(c.domain);
-          var urlHost = bare.includes(":") ? "[" + bare + "]" : bare;
-          var url = scheme + "://" + urlHost + (c.path && c.path.charAt(0) === "/" ? c.path : "/");
-          var details = { url: url, name: c.name };
-          if (c.storeId) details.storeId = c.storeId;
-          if (c.partitionKey) details.partitionKey = c.partitionKey;
-          return call(function (cb) { return api.cookies.remove(details, cb); }).then(function (removed) {
-            return removed
-              ? { deleted: n.deleted + 1, failed: n.failed }
-              : { deleted: n.deleted, failed: n.failed + 1 };
-          }).catch(function () { return { deleted: n.deleted, failed: n.failed + 1 }; });
+    return hasHostCookieAccess(host).then(function (granted) {
+      // Without host cookie access getAll would silently return [] and we
+      // would record a fake successful clean. Report permissionNeeded instead.
+      if (!granted) {
+        return { deleted: 0, failed: 0, skippedProtected: 0, permissionNeeded: true };
+      }
+      // Deliberate scope: the toggle promises "this exact host", so only
+      // cookies whose (dot-stripped) domain equals the closed tab host are
+      // deleted; parent-domain cookies are retained.
+      return getAllForHost(host).then(function (all) {
+        var exact = (all || []).filter(function (c) { return normHost(c.domain || "") === host; });
+        var targets = exact.filter(function (c) { return !isProtected(c, protectedCookies); });
+        var chain = Promise.resolve({ deleted: 0, failed: 0 });
+        targets.forEach(function (c) {
+          chain = chain.then(function (n) {
+            var scheme = c.secure || c.name.indexOf("__Secure-") === 0 || c.name.indexOf("__Host-") === 0 ? "https" : "http";
+            var bare = normHost(c.domain);
+            var urlHost = bare.includes(":") ? "[" + bare + "]" : bare;
+            var url = scheme + "://" + urlHost + (c.path && c.path.charAt(0) === "/" ? c.path : "/");
+            var details = { url: url, name: c.name };
+            if (c.storeId) details.storeId = c.storeId;
+            if (c.partitionKey) details.partitionKey = c.partitionKey;
+            return call(function (cb) { return api.cookies.remove(details, cb); }).then(function (removed) {
+              return removed
+                ? { deleted: n.deleted + 1, failed: n.failed }
+                : { deleted: n.deleted, failed: n.failed + 1 };
+            }).catch(function () { return { deleted: n.deleted, failed: n.failed + 1 }; });
+          });
         });
-      });
-      return chain.then(function (res) {
-        return {
-          deleted: res.deleted,
-          failed: res.failed,
-          skippedProtected: exact.length - targets.length,
-        };
+        return chain.then(function (res) {
+          return {
+            deleted: res.deleted,
+            failed: res.failed,
+            skippedProtected: exact.length - targets.length,
+            permissionNeeded: false,
+          };
+        });
       });
     });
   }
@@ -220,7 +257,7 @@
           if (!rule) return null;
           var started = Date.now();
           return cleanCookiesForHost(host, settings.protectedCookies || []).then(function (res) {
-            return recordAutoClean({
+            var summary = {
               at: new Date().toISOString(),
               scopeLabel: "auto-clean on tab close (" + host + ")",
               host: host,
@@ -228,10 +265,12 @@
               cookiesDeleted: res.deleted,
               cookieCountBefore: res.deleted,
               skippedProtected: res.skippedProtected,
-              statuses: { cookies: res.failed ? "partial" : "ok" },
+              statuses: { cookies: res.permissionNeeded ? "unsupported" : res.failed ? "partial" : "ok" },
               durationMs: Date.now() - started,
               automatic: true,
-            });
+            };
+            if (res.permissionNeeded) summary.permissionNeeded = true;
+            return recordAutoClean(summary);
           });
         }).catch(function () { /* never surface background errors to the user */ });
       };

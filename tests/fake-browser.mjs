@@ -1,10 +1,24 @@
 // Faithful in-memory WebExtension fake for Node tests.
-// Models the behaviours CrumbOff depends on:
-//  - cookies.getAll({domain}) is breadth-limited and needs host permission
-//    (returns [] without it, like Chrome), partitionKey-aware remove.
+// Models the behaviours CrumbOff depends on, including confirmed engine
+// quirks (see docs/TESTING.md and the Firefox runtime repro):
+//  - cookies.getAll is host-permission gated and silently returns [] without
+//    a host grant; activeTab grants cookies API in Chrome but NOT in Firefox
+//    (activeTab allows scripting in both engines).
+//  - cookies.getAll({url}) returns cookies applicable to the URL: host-only
+//    plus parent-domain cookies (Domain=.example.com on sub.example.com).
+//  - cookies.getAll({domain}) returns that domain + subdomains, never parent
+//    domains.
+//  - partitioned cookies are omitted unless the query passes partitionKey
+//    ({} = any partition; topLevelSite/hasCrossSiteAncestor filter fields).
+//  - partitionKey query property can be rejected by an older engine
+//    (rejectPartitionKey option) to test the bounded fallback.
+//  - storeId filters cookies when present.
+//  - permissions.contains/request use match-pattern SUBSUMPTION (not string
+//    equality); request rejects without a live user gesture, and a gesture
+//    token is cleared at the next microtask (an await before request loses
+//    the handler, like Firefox).
 //  - scripting.executeScript serializes the function (toString) and runs it
 //    against the target origin's page environment only (origin isolation).
-//  - permissions.contains/request with match-pattern-ish origins.
 
 export function makeFakeStorageArea(seed = {}) {
   const m = new Map(Object.entries(seed));
@@ -70,36 +84,167 @@ export async function runInPageEnv(env, func, args = []) {
   return runner(env, src, args);
 }
 
-function originPatternToRegExp(pattern) {
-  // Minimal match patterns: *://*/*, scheme://host/*, *://*.domain/*
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  let p = pattern;
-  let scheme = "[^:/]+";
-  if (p.startsWith("*://")) { scheme = "[a-z]+"; p = p.slice(5); }
-  else { const i = p.indexOf("://"); if (i > 0) { scheme = esc(p.slice(0, i)); p = p.slice(i + 3); } }
-  let host = esc(p.split("/")[0]);
-  host = host.replace(/^\\\*\\?\./, "([^/]*\\.)?").replace(/\\\*/g, "[^/]*");
-  // Match-pattern semantics: host patterns match any port.
-  return new RegExp(`^${scheme}://${host}(:[0-9]+)?/`);
+function parsePattern(pattern) {
+  if (typeof pattern !== "string") return null;
+  if (pattern === "<all_urls>") return { scheme: "*", host: "*", all: true };
+  const m = /^(\*|https?|file|ftp):\/\/([^/]+)(\/.*)?$/.exec(pattern);
+  if (!m) return null;
+  return { scheme: m[1], host: m[2].toLowerCase(), path: m[3] || "/*" };
 }
 
-export function createFakeBrowser({ cookies = [], pages = new Map(), tabs = [], granted = true } = {}) {
-  const cookieJar = cookies.map((c) => ({ ...c, storeId: c.storeId ?? "0" }));
-  const grantedOrigins = new Set(granted ? ["*://*/*"] : []);
-  const storageData = new Map();
-  const tabById = new Map(tabs.map((t) => [t.id, t]));
+function hostCovers(hostPat, host) {
+  if (hostPat === "*" || hostPat === "<all_urls>") return true;
+  if (hostPat.startsWith("*.")) {
+    const base = hostPat.slice(2);
+    return host === base || host.endsWith("." + base);
+  }
+  return hostPat === host;
+}
 
-  const matches = (pattern, originUrl) => {
-    try { return originPatternToRegExp(pattern).test(originUrl.endsWith("/") ? originUrl : originUrl + "/"); }
-    catch { return false; }
-  };
-  const hasGrantFor = (urlString) => {
-    const url = new URL(urlString);
-    for (const p of grantedOrigins) {
-      if (p === "*://*/*") return true;
-      if (matches(p, url.origin)) return true;
+function schemeCovers(grantedScheme, wantedScheme) {
+  if (grantedScheme === "*") return true;
+  if (wantedScheme === "*") return false;
+  return grantedScheme === wantedScheme;
+}
+
+function patternCoversUrl(pattern, urlString) {
+  const p = parsePattern(pattern);
+  if (!p) return false;
+  let u;
+  try { u = new URL(urlString); } catch { return false; }
+  if (p.all) return true;
+  return schemeCovers(p.scheme, u.protocol.replace(":", "")) && hostCovers(p.host, u.hostname.toLowerCase());
+}
+
+function patternSubsumes(granted, requested) {
+  if (granted === requested) return true;
+  const g = parsePattern(granted);
+  const r = parsePattern(requested);
+  if (!g || !r) return false;
+  if (g.all) return true;
+  if (!schemeCovers(g.scheme, r.scheme)) return false;
+  if (r.host.startsWith("*.")) {
+    const rBase = r.host.slice(2);
+    if (g.host === "*" || g.host === "<all_urls>") return true;
+    if (g.host.startsWith("*.")) {
+      const gBase = g.host.slice(2);
+      return rBase === gBase || rBase.endsWith("." + gBase);
     }
     return false;
+  }
+  return hostCovers(g.host, r.host);
+}
+
+function partitionMatches(cookiePk, queryPk) {
+  // partitionKey omitted/null -> only unpartitioned cookies.
+  if (queryPk === undefined || queryPk === null) return cookiePk == null;
+  if (typeof queryPk !== "object") return false;
+  // {} matches any partition key (incl. unpartitioned); explicit fields filter.
+  if (queryPk.topLevelSite !== undefined) {
+    if (!cookiePk || cookiePk.topLevelSite !== queryPk.topLevelSite) return false;
+  }
+  if (queryPk.hasCrossSiteAncestor !== undefined) {
+    if (!cookiePk || !!cookiePk.hasCrossSiteAncestor !== !!queryPk.hasCrossSiteAncestor) return false;
+  }
+  return true;
+}
+
+function partitionId(pk) {
+  if (!pk || typeof pk !== "object") return "";
+  return `${pk.topLevelSite ?? ""}|${pk.hasCrossSiteAncestor ? 1 : 0}`;
+}
+
+export function createFakeBrowser({
+  cookies = [], pages = new Map(), tabs = [], granted = true,
+  engine = "chrome", activeTab = false, rejectPartitionKey = false,
+  grantedPermissions = [], rejectNonGesture = true,
+} = {}) {
+  const cookieJar = cookies.map((c) => ({
+    ...c, storeId: c.storeId ?? "0", partitionKey: c.partitionKey ?? null,
+  }));
+  const grantedOrigins = new Set(granted ? ["*://*/*"] : []);
+  const grantedPerms = new Set(grantedPermissions);
+  const storageData = new Map();
+  const tabById = new Map(tabs.map((t) => [t.id, t]));
+  let gestureToken = 0;
+  let gestureSeq = 0;
+
+  const activeTabObj = tabs.find((t) => t._active);
+  let activeTabUrl = null;
+  try { activeTabUrl = activeTabObj?.url ? new URL(activeTabObj.url) : null; } catch { activeTabUrl = null; }
+  const activeTabHost = activeTabUrl ? activeTabUrl.hostname.toLowerCase() : null;
+
+  const effectiveOrigins = () => {
+    const out = [...grantedOrigins];
+    // Chrome's activeTab temporarily grants host access for cookies too;
+    // Firefox activeTab does NOT grant cookies API / permissions.contains.
+    if (activeTab && engine === "chrome" && activeTabHost) out.push(`*://${activeTabHost}/*`);
+    return out;
+  };
+  const hasHostGrantForUrl = (urlString) => [...grantedOrigins].some((p) => patternCoversUrl(p, urlString));
+  const hasHostGrantForHost = (host, secure) => {
+    for (const pattern of grantedOrigins) {
+      const p = parsePattern(pattern);
+      if (!p) continue;
+      if (!hostCovers(p.host, host)) continue;
+      if (p.scheme === "*") return true;
+      if (p.scheme === "https") return true;
+      if (p.scheme === "http" && !secure) return true;
+    }
+    return false;
+  };
+  const activeTabCoversHost = (host) => !!(activeTab && engine === "chrome" && activeTabHost && activeTabHost === host);
+  const hasCookieAccessForHost = (host, secure) => hasHostGrantForHost(host, secure) || activeTabCoversHost(host);
+  const hasCookieAccessForUrl = (urlString) => {
+    if (hasHostGrantForUrl(urlString)) return true;
+    if (activeTab && engine === "chrome" && activeTabUrl) {
+      try {
+        const u = new URL(urlString);
+        return u.hostname.toLowerCase() === activeTabUrl.hostname.toLowerCase() &&
+          u.protocol === activeTabUrl.protocol;
+      } catch { return false; }
+    }
+    return false;
+  };
+
+  const matchesUrl = (c, urlString) => {
+    let u;
+    try { u = new URL(urlString); } catch { return false; }
+    const host = u.hostname.toLowerCase().replace(/^\[(.*)\]$/, "$1");
+    const stripped = c.domain.replace(/^\./, "").toLowerCase().replace(/^\[(.*)\]$/, "$1");
+    if (c.hostOnly && stripped !== host) return false;
+    const domainOk = host === stripped || host.endsWith("." + stripped);
+    if (!domainOk) return false;
+    if (c.secure && u.protocol !== "https:") return false;
+    const cpath = c.path || "/";
+    const pathname = u.pathname || "/";
+    if (cpath !== "/") {
+      const prefix = cpath.endsWith("/") ? cpath : cpath + "/";
+      if (pathname !== cpath && !pathname.startsWith(prefix)) return false;
+    }
+    // Partition key in the URL query: when a query supplies url, partitioned
+    // cookies require partitionKey supplied by the caller (handled by
+    // partitionMatches in getAll); top-level site compatibility ignored here.
+    return true;
+  };
+
+  const matchesDomain = (c, domainRaw) => {
+    const domain = String(domainRaw || "").toLowerCase().replace(/^\[(.*)\]$/, "$1");
+    if (!domain) return false;
+    const stripped = c.domain.replace(/^\./, "").toLowerCase().replace(/^\[(.*)\]$/, "$1");
+    // Raw domain query returns the domain and its subdomains, never parents.
+    return stripped === domain || stripped.endsWith("." + domain);
+  };
+
+  const respond = (cb, fn) => {
+    try {
+      const value = fn();
+      if (cb) { cb(value); return undefined; }
+      return Promise.resolve(value);
+    } catch (e) {
+      if (cb) { fake.runtime.lastError = { message: String(e?.message || e) }; cb(undefined); fake.runtime.lastError = null; return undefined; }
+      return Promise.reject(e);
+    }
   };
 
   const fake = {
@@ -107,70 +252,142 @@ export function createFakeBrowser({ cookies = [], pages = new Map(), tabs = [], 
     _cookies: cookieJar,
     _pages: pages,
     _grants: grantedOrigins,
+    _permissions: grantedPerms,
+    _engine: engine,
+    _activeTab: activeTab,
+    _rejectPartitionKey: rejectPartitionKey,
+    _rejectNonGesture: rejectNonGesture,
+    startGesture() {
+      const token = ++gestureSeq;
+      gestureToken = token;
+      // Handler status is lost as soon as the handler awaits (next microtask).
+      queueMicrotask(() => { if (gestureToken === token) gestureToken = 0; });
+      return token;
+    },
+    _hasGesture() { return gestureToken > 0; },
     tabs: {
       query(query, cb) {
         let out = [...tabById.values()];
-        if (query.active) out = out.filter((t) => t._active);
+        if (query?.active) out = out.filter((t) => t._active);
         if (cb) { cb(out); return undefined; }
         return Promise.resolve(out);
       },
     },
     cookies: {
-      getAll(query, cb) {
-        const domain = (query?.domain || "").toLowerCase().replace(/^\[(.*)\]$/, "$1");
-        const probeHost = (h) => (h.includes(":") ? `[${h}]` : h);
-        let out = cookieJar.filter((c) => {
-          const stripped = c.domain.replace(/^\./, "").toLowerCase();
-          // Chrome requires host permission for the cookie's host.
-          const probeUrl = `http://${probeHost(stripped)}/`;
-          if (!hasGrantFor(probeUrl)) return false;
-          if (!domain) return true;
-          return stripped === domain || stripped.endsWith("." + domain) || domain.endsWith("." + stripped) && stripped === domain;
-        });
-        // Faithful breadth: getAll({domain}) returns that domain + subdomains.
-        if (domain) {
-          out = cookieJar.filter((c) => {
-            const stripped = c.domain.replace(/^\./, "").toLowerCase();
-            if (!hasGrantFor(`http://${probeHost(stripped)}/`)) return false;
-            return stripped === domain || stripped.endsWith("." + domain);
+      getAll(query = {}, cb) {
+        return respond(cb, () => {
+          if (rejectPartitionKey && query && query.partitionKey !== undefined) {
+            throw new Error("Type error for parameter details (Unexpected property \"partitionKey\")");
+          }
+          const out = cookieJar.filter((c) => {
+            const stripped = c.domain.replace(/^\./, "").toLowerCase().replace(/^\[(.*)\]$/, "$1");
+            // Host-permission gate is silent: no access -> cookie omitted.
+            if (query.url !== undefined) {
+              if (engine === "firefox") {
+                // Firefox confirms a grant for the query URL exposes cookies
+                // applicable to that URL, including parent-domain cookies
+                // (Domain=.example.com on sub.example.com with only a
+                // sub.example.com grant). Gate on the query URL.
+                if (!hasCookieAccessForUrl(query.url)) return false;
+              } else {
+                // Chrome filters each cookie by host permission for the
+                // cookie's own host: a sub.example.com grant alone hides
+                // .example.com cookies even in a {url} query; the root-domain
+                // wildcard grant (or <all_urls>) exposes them.
+                if (!hasCookieAccessForHost(stripped, !!c.secure)) return false;
+              }
+            } else if (!hasCookieAccessForHost(stripped, !!c.secure)) {
+              return false;
+            }
+            if (query.storeId !== undefined && query.storeId !== null &&
+                String(c.storeId) !== String(query.storeId)) return false;
+            if (query.name !== undefined && c.name !== query.name) return false;
+            if (!partitionMatches(c.partitionKey, query.partitionKey)) return false;
+            if (query.url !== undefined && !matchesUrl(c, query.url)) return false;
+            if (query.domain !== undefined && !matchesDomain(c, query.domain)) return false;
+            return true;
           });
-        }
-        if (cb) { cb(out); return undefined; }
-        return Promise.resolve(out);
-      },
-      remove(details, cb) {
-        const done = (removed) => { if (cb) { cb(removed); return undefined; } return Promise.resolve(removed); };
-        const url = new URL(details.url);
-        const host = url.hostname.toLowerCase();
-        const idx = cookieJar.findIndex((c) => {
-          if (c.name !== details.name) return false;
-          if ((details.storeId ?? c.storeId) !== c.storeId) return false;
-          const stripped = c.domain.replace(/^\./, "").toLowerCase();
-          const bareHost = host.replace(/^\[(.*)\]$/, "$1");
-          const domainOk = bareHost === stripped || bareHost.endsWith("." + stripped);
-          const pathOk = (c.path || "/") === url.pathname;
-          const pk = c.partitionKey ?? null;
-          const wantPk = details.partitionKey ?? null;
-          const partOk = (pk === null && wantPk === null) ||
-            (pk && wantPk && (pk.topLevelSite ?? "") === (wantPk.topLevelSite ?? "") &&
-              !!pk.hasCrossSiteAncestor === !!wantPk.hasCrossSiteAncestor);
-          return domainOk && pathOk && partOk;
+          return out;
         });
-        if (idx < 0) return done(null);
-        const [removed] = cookieJar.splice(idx, 1);
-        return done(removed);
+      },
+      set(details = {}, cb) {
+        return respond(cb, () => {
+          const url = String(details.url || "");
+          if (!hasCookieAccessForUrl(url)) {
+            throw new Error("Permission denied to set cookie " + JSON.stringify(details));
+          }
+          const u = new URL(url);
+          const host = u.hostname.toLowerCase();
+          const hasDomain = typeof details.domain === "string" && details.domain.length > 0;
+          const domain = hasDomain
+            ? (details.domain.startsWith(".") ? details.domain : "." + details.domain)
+            : host;
+          const cookie = {
+            name: details.name || "",
+            value: details.value ?? "",
+            domain,
+            hostOnly: !hasDomain,
+            path: details.path || "/",
+            secure: details.secure ?? (u.protocol === "https:"),
+            httpOnly: !!details.httpOnly,
+            session: details.expirationDate === undefined,
+            expirationDate: details.expirationDate ?? null,
+            sameSite: details.sameSite || "unspecified",
+            storeId: details.storeId ?? "0",
+            partitionKey: details.partitionKey ?? null,
+          };
+          const identity = `${cookie.name}|${cookie.domain.toLowerCase()}|${cookie.path}|${cookie.storeId}|${partitionId(cookie.partitionKey)}`;
+          const idx = cookieJar.findIndex((c) =>
+            `${c.name}|${c.domain.toLowerCase()}|${c.path}|${c.storeId ?? ""}|${partitionId(c.partitionKey)}` === identity);
+          if (idx >= 0) cookieJar[idx] = cookie; else cookieJar.push(cookie);
+          return { ...cookie };
+        });
+      },
+      remove(details = {}, cb) {
+        return respond(cb, () => {
+          const url = String(details.url || "");
+          if (!hasCookieAccessForUrl(url)) return null;
+          let u;
+          try { u = new URL(url); } catch { return null; }
+          const host = u.hostname.toLowerCase().replace(/^\[(.*)\]$/, "$1");
+          const idx = cookieJar.findIndex((c) => {
+            if (c.name !== details.name) return false;
+            if (details.storeId !== undefined && String(details.storeId) !== String(c.storeId)) return false;
+            const stripped = c.domain.replace(/^\./, "").toLowerCase().replace(/^\[(.*)\]$/, "$1");
+            if (c.hostOnly && stripped !== host) return false;
+            const domainOk = host === stripped || host.endsWith("." + stripped);
+            if (!domainOk) return false;
+            const cpath = c.path || "/";
+            const pathname = u.pathname || "/";
+            if (cpath !== pathname) return false;
+            if (c.partitionKey != null && details.partitionKey === undefined) return false;
+            if (!partitionMatches(c.partitionKey, details.partitionKey)) return false;
+            return true;
+          });
+          if (idx < 0) return null;
+          const [removed] = cookieJar.splice(idx, 1);
+          return removed;
+        });
       },
     },
     permissions: {
-      contains(query, cb) {
-        const value = (query.origins ?? []).every((p) => grantedOrigins.has(p) || [...grantedOrigins].some((g) => g === "*://*/*"));
-        if (cb) { cb(value); return undefined; }
-        return Promise.resolve(value);
+      contains(query = {}, cb) {
+        return respond(cb, () => {
+          const origins = effectiveOrigins();
+          const originsOk = (query.origins ?? []).every((p) => origins.some((g) => patternSubsumes(g, p)));
+          const permsOk = (query.permissions ?? []).every((p) => grantedPerms.has(p));
+          return originsOk && permsOk;
+        });
       },
-      request(query, cb) {
-        for (const p of query.origins ?? []) grantedOrigins.add(p);
-        if (cb) { cb(true); return undefined; }
-        return Promise.resolve(true);
+      request(query = {}, cb) {
+        return respond(cb, () => {
+          if (rejectNonGesture && !(gestureToken > 0)) {
+            throw new Error("permissions.request may only be called from a user input handler");
+          }
+          for (const p of query.origins ?? []) grantedOrigins.add(p);
+          for (const p of query.permissions ?? []) grantedPerms.add(p);
+          return true;
+        });
       },
     },
     scripting: {
@@ -181,6 +398,11 @@ export function createFakeBrowser({ cookies = [], pages = new Map(), tabs = [], 
         let url;
         try { url = new URL(tab.url); } catch { return finish([{ error: { message: "Cannot access a chrome:// URL" } }]); }
         if (url.protocol !== "http:" && url.protocol !== "https:") {
+          return finish([{ error: { message: `Cannot access contents of url "${tab.url}". Extension manifest must request permission.` } }]);
+        }
+        // scripting needs host permission OR activeTab (both engines).
+        const allowedByActiveTab = activeTab && !!tab._active;
+        if (!hasHostGrantForUrl(tab.url) && !allowedByActiveTab) {
           return finish([{ error: { message: `Cannot access contents of url "${tab.url}". Extension manifest must request permission.` } }]);
         }
         const env = pages.get(url.origin);

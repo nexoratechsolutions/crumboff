@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CrumbOff toolbar icon, small size">
+  <title>CrumbOff toolbar icon (small)</title>
+  <defs>
+    <mask id="bite-small">
+      <circle cx="26.6" cy="32.5" r="22.5" fill="#fff"/>
+      <circle cx="45.1" cy="18.2" r="13.5" fill="#000"/>
+    </mask>
+  </defs>
+  <!-- Cookie with a bite: oversized chips so they survive a 16px toolbar raster -->
+  <circle cx="26.6" cy="32.5" r="22.5" fill="#E79B35" mask="url(#bite-small)"/>
+  <circle cx="17.3" cy="27.6" r="4.6" fill="#2A2118"/>
+  <circle cx="28.6" cy="43.3" r="4.4" fill="#2A2118"/>
+  <circle cx="15.3" cy="40.4" r="4.1" fill="#2A2118"/>
+  <circle cx="31.5" cy="30.6" r="3.5" fill="#2A2118"/>
+  <!-- Two chunky crumbs escaping the bite, kept clear of the cookie edge -->
+  <circle cx="56.5" cy="38" r="3" fill="#E79B35"/>
+  <circle cx="57" cy="26.3" r="2.6" fill="#E79B35"/>
+</svg>

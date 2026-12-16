@@ -128,7 +128,7 @@ try {
 }
 
 try {
-  const sw = await context.waitForEvent("serviceworker", { timeout: 15000 });
+  const sw = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker", { timeout: 15000 });
   const extensionId = new URL(sw.url()).host;
   check("extension loaded (MV3 service worker started)", !!extensionId, extensionId);
 
@@ -249,7 +249,6 @@ try {
   const hostB = `http://b.example.test:${portC}`;
   const hostOther = `http://other.test:${portC}`;
   await context.addCookies([
-    { name: "shared", value: "s", domain: "example.test", path: "/" },
     { name: "aonly", value: "a", url: hostA + "/" },
     { name: "bonly", value: "b", url: hostB + "/" },
     { name: "unrelated", value: "u", url: hostOther + "/" },
@@ -257,6 +256,8 @@ try {
   const pageC = await context.newPage();
   await pageC.goto(hostA + "/");
   await pageC.waitForFunction(() => window.__seeded && window.__seeded.idb, null, { timeout: 10000 });
+  // Real parent-domain cookie (Domain=.example.test) set from the page.
+  await pageC.evaluate(() => { document.cookie = "shared=s; domain=example.test; path=/"; });
 
   const originPhase = await evalHarness(harness, async ({ hostA }) => {
     const tabs = await chrome.tabs.query({});
@@ -266,8 +267,9 @@ try {
     const all = await chrome.cookies.getAll({});
     return all.map((c) => c.name).sort();
   }, { hostA }, "domain phase: origin clean");
-  check("origin mode: only a.example.test host cookie removed (shared domain cookie kept)",
-    originPhase.includes("shared") && originPhase.includes("bonly") && !originPhase.includes("aonly"),
+  check("origin mode: a.example.test host cookie + parent-domain shared cookie removed; sibling/unrelated kept",
+    !originPhase.includes("shared") && !originPhase.includes("aonly") &&
+    originPhase.includes("bonly") && originPhase.includes("unrelated"),
     JSON.stringify(originPhase));
 
   const domainPhase = await evalHarness(harness, async ({ hostA }) => {
