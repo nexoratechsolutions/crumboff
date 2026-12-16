@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrumbOff Privacy Policy</title>
+<meta name="description" content="CrumbOff privacy policy: a local-only browser extension. No network requests, no telemetry, nothing leaves your device.">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <!-- Keep in sync with docs/PRIVACY.md in the repository (source of truth). -->
+  <p><a href="index.html">← CrumbOff home</a></p>
+  <h1>CrumbOff Privacy Policy</h1>
+  <p>Last updated: 16 December 2026. Source of truth: <a href="https://github.com/nexoratechsolutions/crumboff/blob/main/docs/PRIVACY.md">docs/PRIVACY.md</a> in the repository.</p>
+  <p>CrumbOff is a local-only browser extension. This policy describes exactly what the code does: it is also the disclosure text used in store listings.</p>
+
+  <h2>What CrumbOff accesses</h2>
+  <p>Only when you open its popup on a tab:</p>
+  <ul>
+    <li>The active tab's URL/host (to know which site you asked to clean).</li>
+    <li>Cookies for that site/scope via the <code>cookies</code> API (names/domains/paths/flags/expiry; <strong>values only if you explicitly enable “show cookie values” in Settings</strong>).</li>
+    <li>Page storage of the active origin (Local Storage keys/values when you open the Local Storage inspector; IndexedDB/cache/service-worker <em>counts</em> otherwise) via injected page script in that tab only.</li>
+  </ul>
+
+  <h2>What CrumbOff stores</h2>
+  <p>In <code>storage.local</code> (on your device only):</p>
+  <ul>
+    <li>Settings (default scope, confirm toggle, accent).</li>
+    <li>Last-cleanup metadata: timestamp, scope label, host, selected types, per-type status. <strong>Never</strong> cookie names/values or storage keys/values.</li>
+  </ul>
+
+  <h2>What CrumbOff never does</h2>
+  <ul>
+    <li>No network requests of any kind (the only <code>fetch</code> in the codebase loads the extension's own optional WASM module from the extension origin; the shipped builds don't include it).</li>
+    <li>No analytics, telemetry, advertising, fingerprinting, or remote code.</li>
+    <li>No transmission of cookie values or storage values anywhere.</li>
+    <li>No background polling, timers, or content scripts on any page.</li>
+  </ul>
+
+  <h2>Permissions (least privilege)</h2>
+  <table>
+    <thead>
+      <tr><th>Permission</th><th>Required?</th><th>Why</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>cookies</code></td><td>yes</td><td>List/delete the selected site's cookies; verify deletion.</td></tr>
+      <tr><td><code>activeTab</code></td><td>yes</td><td>Know which tab you invoked CrumbOff from.</td></tr>
+      <tr><td><code>scripting</code></td><td>yes</td><td>Run CrumbOff's cleanup code in the active tab (the only extension mechanism for per-origin page storage).</td></tr>
+      <tr><td><code>storage</code></td><td>yes</td><td>Settings + last-cleanup metadata.</td></tr>
+      <tr><td>Host access <code>*://*/*</code></td><td><strong>optional</strong>, per-site</td><td>Chrome requires a host grant to read a site's cookies. CrumbOff asks only for the current site/domain and only when you use the feature. No host permission is requested at install time.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Data retention</h2>
+  <p>Settings and last-cleanup metadata persist until you clear extension data or uninstall. Uninstalling removes everything.</p>
+
+  <h2>Contact</h2>
+  <p>Privacy questions: use the <a href="https://github.com/nexoratechsolutions/crumboff/issues">issue tracker</a> / support address declared in the store listing. There is no server to contact data to: by design.</p>
+
+  <hr>
+  <p><a href="index.html">← Back to CrumbOff home</a></p>
+</main>
+</body>
+</html>

@@ -27,8 +27,9 @@ and social preview from `assets/branding/*.svg` (needs the root
 ## Store submission
 
 Use the pack in [STORE.md](STORE.md): listing copy, permission
-justifications, privacy policy text (`docs/PRIVACY.md`, host it at the
-declared URL), screenshots in `tests/e2e/screenshots/`.
+justifications, privacy policy text (hosted live at
+https://nexoratechsolutions.github.io/crumboff/privacy.html; source of
+truth `docs/PRIVACY.md`), screenshots in `tests/e2e/screenshots/`.
 
 - Chrome Web Store: upload `dist/crumboff-chrome.zip`.
 - Microsoft Edge Add-ons: same Chrome zip.

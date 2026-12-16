@@ -4,6 +4,9 @@ CrumbOff is a local-only browser extension. This policy describes exactly
 what the code does: it is also the disclosure text to reuse in store
 listings.
 
+Canonical hosted URL (for store listings):
+https://nexoratechsolutions.github.io/crumboff/privacy.html
+
 ## What CrumbOff accesses
 
 Only when you open its popup on a tab:

@@ -3,7 +3,7 @@
   "name": "CrumbOff - Leave no crumbs",
   "version": "1.0.0",
   "description": "Delete cookies, Local Storage, IndexedDB and cache data for ONE website without touching any other site. Runs 100% locally; no telemetry, no ads, no remote code.",
-  "homepage_url": "https://crumboff.dev/",
+  "homepage_url": "https://nexoratechsolutions.github.io/crumboff/",
   "icons": {
     "16": "assets/icon16.png",
     "32": "assets/icon32.png",

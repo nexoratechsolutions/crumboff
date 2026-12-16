@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrumbOff — Leave no crumbs</title>
+<meta name="description" content="CrumbOff deletes cookies and site data for one website only, without touching any other site. Local-only, no telemetry.">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header class="hero">
+    <img src="assets/icon.svg" alt="CrumbOff icon" width="96" height="96">
+    <h1>CrumbOff</h1>
+    <p class="tagline">Leave no crumbs.</p>
+    <p>Delete cookies, Local Storage, IndexedDB and cache data for <strong>one website only</strong> — without touching any other site. Runs 100% locally; no telemetry, no ads, no remote code, no accounts.</p>
+    <p class="actions">
+      <a class="button" href="https://github.com/nexoratechsolutions/crumboff/releases">Download latest release</a>
+      <a class="button secondary" href="privacy.html">Privacy policy</a>
+    </p>
+    <p class="soon">Coming soon to the Chrome Web Store and Firefox Add-ons.</p>
+  </header>
+
+  <section>
+    <h2>How it works</h2>
+    <ul>
+      <li>Open any tab and CrumbOff shows what that site stores: cookies, Local Storage, Session Storage, IndexedDB, Cache Storage and service workers.</li>
+      <li>Tick what you want gone, press <strong>Clean this site</strong> — nothing else is touched.</li>
+      <li>Exact-origin mode cleans only the active tab's host; entire-domain mode also removes subdomain cookies, with a warning first.</li>
+      <li>Every deletion is verified. If something can't be removed, CrumbOff says so instead of pretending.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Private by design</h2>
+    <ul>
+      <li>No analytics, telemetry, advertising or fingerprinting.</li>
+      <li>No network requests, no remote code, no background polling.</li>
+      <li>Host permission is asked per site, only when you use the feature — never at install time.</li>
+      <li>Cookie values are hidden unless you explicitly turn them on in Settings, and are never transmitted.</li>
+    </ul>
+    <p>Read the full <a href="privacy.html">privacy policy</a>.</p>
+  </section>
+
+  <section>
+    <h2>Source &amp; releases</h2>
+    <p>CrumbOff is open source from <a href="https://github.com/nexoratechsolutions/crumboff">Nexoratech Solutions</a> on GitHub, including builds for Chrome and Firefox and the full <a href="https://github.com/nexoratechsolutions/crumboff/blob/main/CHANGELOG.md">changelog</a>.</p>
+  </section>
+
+  <footer>
+    <p>© 2026 Nexoratech Solutions · <a href="https://github.com/nexoratechsolutions/crumboff/issues">Support / issues</a> · <a href="privacy.html">Privacy</a></p>
+  </footer>
+</main>
+</body>
+</html>

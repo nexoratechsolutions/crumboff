@@ -71,8 +71,8 @@ Delete cookies, Local Storage, IndexedDB and cache data for ONE website: without
 
 No remote code: all JS ships in the package; no `eval`, no `fetch` to
 remote URLs (the optional WASM experiment is excluded from shipped
-builds). Data handling: nothing leaves the device; see `docs/PRIVACY.md`
-(host it at the URL declared in the listing, e.g. crumboff.dev/privacy).
+builds). Data handling: nothing leaves the device; see `docs/PRIVACY.md`,
+hosted at https://nexoratechsolutions.github.io/crumboff/privacy.html.
 
 ## Pre-submit checklist
 
@@ -81,5 +81,5 @@ builds). Data handling: nothing leaves the device; see `docs/PRIVACY.md`
 - [ ] `npm run test:e2e` green in Chromium
 - [ ] `npx web-ext lint --source-dir dist/firefox` clean (Firefox)
 - [ ] Version bumped in `package.json` only (manifests validated against it)
-- [ ] Screenshots retaken if needed; privacy policy URL live
+- [x] Screenshots retaken if needed; privacy policy URL live: https://nexoratechsolutions.github.io/crumboff/privacy.html
 - [ ] Test in a *release* Chrome + Firefox profile by loading unpacked/zips

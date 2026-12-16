@@ -1,0 +1,60 @@
+# Deploy the static site in site/ (homepage + privacy policy) to GitHub Pages.
+#
+# How it works: this workflow publishes the site/ subtree to the `gh-pages`
+# branch (GitHub Pages "legacy" branch publishing), which serves it at
+# https://nexoratechsolutions.github.io/crumboff/
+#
+# Why not actions/configure-pages + actions/deploy-pages?
+#   - configure-pages fails on a repo without a Pages site: its GET returns
+#     404, and creating the site with the default GITHUB_TOKEN is rejected
+#     ("Resource not accessible by integration") even with enablement: true.
+#   - deploy-pages is rejected for this repo: the auto-created
+#     `github-pages` environment only allows the gh-pages branch to deploy,
+#     so runs from main fail with "Branch \"main\" is not allowed to deploy
+#     to github-pages due to environment protection rules".
+#   - configure-pages@v5 and checkout@v4 also target Node.js 20 (deprecated,
+#     forced onto Node.js 24). This workflow uses checkout@v7 (Node 24) only.
+#
+# The gh-pages branch is build output managed by this workflow
+# (force-published from git subtree split) — never edit it by hand.
+# Site source of truth is site/ on main.
+
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write # publish the site/ subtree to the gh-pages branch
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Publish site/ to gh-pages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full history for subtree split)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Publish site/ subtree to gh-pages branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          split="$(git subtree split --prefix site HEAD)"
+          echo "site subtree commit: $split"
+          git push --force origin "$split:refs/heads/gh-pages"
+          owner="$GITHUB_REPOSITORY_OWNER"
+          repo="${GITHUB_REPOSITORY##*/}"
+          echo "Site: https://$owner.github.io/$repo/" >> "$GITHUB_STEP_SUMMARY"
+          echo "Privacy: https://$owner.github.io/$repo/privacy.html" >> "$GITHUB_STEP_SUMMARY"
