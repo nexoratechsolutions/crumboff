@@ -145,6 +145,53 @@ a script injected into the active tab only. Every deletion is verified
 by re-reading browser state. Full detail:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Install without the extension stores
+
+Download the latest release zip from GitHub Releases, unzip it, and load
+it into your browser. No store account or source build needed. (Store
+install via Chrome Web Store / Firefox Add-ons is coming soon; the
+packages are prepared but not yet submitted, see [docs/STORE.md](docs/STORE.md).)
+
+### Chrome / Chromium
+
+Works in Chrome, Brave, Edge and other Chromium browsers (Developer
+mode required). Nothing is installed automatically: you load the
+unpacked folder yourself in the steps below.
+
+```bash
+curl -L https://github.com/nexoratechsolutions/crumboff/releases/latest/download/crumboff-chrome.zip -o crumboff-chrome.zip && rm -rf crumboff-chrome && unzip -q crumboff-chrome.zip -d crumboff-chrome
+```
+
+1. Run the command above (or download the zip from the link below and
+   unzip it into a folder you keep).
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the unzipped `crumboff-chrome`
+   folder.
+
+Download: [crumboff-chrome.zip](https://github.com/nexoratechsolutions/crumboff/releases/latest/download/crumboff-chrome.zip)
+
+---
+
+### Firefox
+
+Works in Firefox 128+, loaded as a temporary add-on. Temporary add-ons
+are removed when Firefox restarts, and nothing is installed
+automatically: you load it yourself in the steps below.
+
+```bash
+curl -L https://github.com/nexoratechsolutions/crumboff/releases/latest/download/crumboff-firefox.zip -o crumboff-firefox.zip && rm -rf crumboff-firefox && unzip -q crumboff-firefox.zip -d crumboff-firefox
+```
+
+1. Run the command above (or download the zip from the link below and
+   unzip it into a folder you keep).
+2. Open `about:debugging` → **This Firefox** → **Load Temporary Add-on…**.
+3. Select `manifest.json` inside the unzipped `crumboff-firefox` folder.
+
+Download: [crumboff-firefox.zip](https://github.com/nexoratechsolutions/crumboff/releases/latest/download/crumboff-firefox.zip)
+
+On Windows, use the download links and unzip with Explorer: no command
+needed.
+
 ## Install (developer build)
 
 ```bash
