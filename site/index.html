@@ -23,6 +23,42 @@
   </header>
 
   <section>
+    <h2>Install without the extension stores</h2>
+    <p>Download the latest release zip straight from GitHub Releases, unzip it, and load it into your browser. No store account needed.</p>
+    <div class="install-grid">
+      <article class="card">
+        <h3>Chrome / Chromium</h3>
+        <p>Works in Chrome, Brave, Edge and other Chromium browsers (Developer mode required).</p>
+        <pre class="cmd"><code id="cmd-chrome">curl -L https://github.com/nexoratechsolutions/crumboff/releases/latest/download/crumboff-chrome.zip -o crumboff-chrome.zip &amp;&amp; rm -rf crumboff-chrome &amp;&amp; unzip -q crumboff-chrome.zip -d crumboff-chrome</code></pre>
+        <div class="row">
+          <button type="button" class="btn-sm" data-copy="cmd-chrome">Copy command</button>
+          <a class="button" href="https://github.com/nexoratechsolutions/crumboff/releases/latest/download/crumboff-chrome.zip">Download zip</a>
+        </div>
+        <ol>
+          <li>Run the command (or download and unzip the zip into a folder you keep).</li>
+          <li>Open <code>chrome://extensions</code> and turn on <strong>Developer mode</strong>.</li>
+          <li>Click <strong>Load unpacked</strong> and select the unzipped <code>crumboff-chrome</code> folder.</li>
+        </ol>
+      </article>
+      <article class="card">
+        <h3>Firefox</h3>
+        <p>Works in Firefox 128+ (loaded as a temporary add-on).</p>
+        <pre class="cmd"><code id="cmd-firefox">curl -L https://github.com/nexoratechsolutions/crumboff/releases/latest/download/crumboff-firefox.zip -o crumboff-firefox.zip &amp;&amp; rm -rf crumboff-firefox &amp;&amp; unzip -q crumboff-firefox.zip -d crumboff-firefox</code></pre>
+        <div class="row">
+          <button type="button" class="btn-sm" data-copy="cmd-firefox">Copy command</button>
+          <a class="button" href="https://github.com/nexoratechsolutions/crumboff/releases/latest/download/crumboff-firefox.zip">Download zip</a>
+        </div>
+        <ol>
+          <li>Run the command (or download and unzip the zip into a folder you keep).</li>
+          <li>Open <code>about:debugging</code> → <strong>This Firefox</strong> → <strong>Load Temporary Add-on…</strong>.</li>
+          <li>Select <code>manifest.json</code> inside the unzipped <code>crumboff-firefox</code> folder.</li>
+        </ol>
+      </article>
+    </div>
+    <p class="soon">On Windows? Use the <strong>Download zip</strong> buttons and unzip with Explorer — no command needed.</p>
+  </section>
+
+  <section>
     <h2>How it works</h2>
     <ul>
       <li>Open any tab and CrumbOff shows what that site stores: cookies, Local Storage, Session Storage, IndexedDB, Cache Storage and service workers.</li>
@@ -52,5 +88,34 @@
     <p>© 2026 Nexoratech Solutions · <a href="https://github.com/nexoratechsolutions/crumboff/issues">Support / issues</a> · <a href="privacy.html">Privacy</a></p>
   </footer>
 </main>
+<script>
+document.querySelectorAll('button[data-copy]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var el = document.getElementById(btn.getAttribute('data-copy'));
+    var text = el.textContent.trim();
+    var label = btn.textContent;
+    var done = function () {
+      btn.textContent = 'Copied!';
+      setTimeout(function () { btn.textContent = label; }, 1500);
+    };
+    var fallback = function () {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else {
+      fallback();
+    }
+  });
+});
+</script>
 </body>
 </html>
