@@ -12,6 +12,13 @@
 </p>
 
 <p align="center">
+  <a href="https://addons.mozilla.org/en-US/firefox/addon/crumboff-leave-no-crumbs/">
+    <img src="site/assets/logos/firefox.svg" alt="Firefox logo" width="28" height="28">
+    &nbsp;<strong>Get CrumbOff on Firefox Add-ons</strong> &rarr;
+  </a>
+</p>
+
+<p align="center">
   <img src="assets/branding/social-preview.png" alt="CrumbOff social preview" width="720">
 </p>
 
@@ -153,10 +160,7 @@ by re-reading browser state. Full detail:
 
 ## <img src="site/assets/icon.svg" width="24" alt=""> Install without the extension stores
 
-Download the latest release zip from GitHub Releases, unzip it, and load
-it into your browser. No store account or source build needed. (Store
-install via Chrome Web Store / Firefox Add-ons is coming soon; the
-packages are prepared but not yet submitted, see [docs/STORE.md](docs/STORE.md).)
+Firefox users can install directly from [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/crumboff-leave-no-crumbs/). For Chrome and other Chromium browsers, download the latest release zip from GitHub Releases, unzip it, and load it into your browser. No store account or source build needed.
 
 ### <img src="site/assets/logos/chrome.svg" width="24" alt="Chrome logo"> Chrome / Chromium
 
@@ -180,9 +184,7 @@ Download: [crumboff-chrome.zip](https://github.com/nexoratechsolutions/crumboff/
 
 ### <img src="site/assets/logos/firefox.svg" width="24" alt="Firefox logo"> Firefox
 
-Works in Firefox 142+, loaded as a temporary add-on. Temporary add-ons
-are removed when Firefox restarts, and nothing is installed
-automatically: you load it yourself in the steps below.
+Works in Firefox 142+. Install from Firefox Add-ons above for automatic updates, or load the release zip as a temporary add-on. Temporary add-ons are removed when Firefox restarts: you load it yourself in the steps below.
 
 ```bash
 curl -L https://github.com/nexoratechsolutions/crumboff/releases/latest/download/crumboff-firefox.zip -o crumboff-firefox.zip && rm -rf crumboff-firefox && unzip -q crumboff-firefox.zip -d crumboff-firefox
@@ -213,8 +215,7 @@ Then load the unpacked build:
 - **Firefox**: open `about:debugging`, choose **This Firefox**,
   **Load Temporary Add-on…**, select `dist/firefox/manifest.json`.
 
-Store packages are prepared but not yet submitted; see
-[docs/STORE.md](docs/STORE.md).
+Firefox is available on Firefox Add-ons. Chrome uses the manual install steps above; see [docs/STORE.md](docs/STORE.md).
 
 ## Usage
 

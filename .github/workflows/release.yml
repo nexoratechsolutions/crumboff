@@ -28,6 +28,15 @@ name: Build and Release
 on:
   push:
     branches: [master, main]
+    paths:
+      - "src/**"
+      - "manifests/**"
+      - "scripts/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - "CHANGELOG.md"
+      - ".github/workflows/release.yml"
     tags: ["v*.*.*"]
   workflow_dispatch:
 
