@@ -3,8 +3,9 @@
 import { B } from "../shared/browser-api.js";
 import { parseSiteUrl, suggestRegistrableDomain, formatBytes, formatCount, describeScope, buildScopePattern, isProtectedCookie, stripHostBrackets } from "../shared/domain.js";
 import { listCookies, deleteCookie, deleteCookies } from "../core/cookies.js";
-import { inspectPageStorage, clearPageStorageType, deleteLocalStorageKey } from "../core/page-storage.js";
+import { inspectPageStorage, clearPageStorageType, deleteLocalStorageKey, readLocalStorageValue } from "../core/page-storage.js";
 import { cleanSite, STORAGE_TYPES, TYPE_LABELS } from "../core/cleaner.js";
+import { collectSiteExport } from "../core/export.js";
 import { loadSettings, loadLastCleanup, saveSettings } from "../shared/settings.js";
 import { requestScopePermission as requestSitePermission } from "../core/permissions.js";
 
@@ -43,6 +44,14 @@ function el(tag, cls, text) {
   return n;
 }
 
+/** Storage types selected by a preset name (also used for the saved default). */
+function typesForPreset(preset) {
+  if (preset === "none") return [];
+  if (preset === "cookies") return ["cookies"];
+  if (preset === "quick") return ["cookies", "localStorage"];
+  return [...STORAGE_TYPES];
+}
+
 /** Turn raw browser error text into a short, understandable message. */
 function friendlyMessage(msg) {
   const m = String(msg || "");
@@ -62,6 +71,36 @@ function toast(message, kind = "ok") {
   setTimeout(() => { t.style.opacity = "0"; setTimeout(() => t.remove(), 250); }, 4200);
 }
 
+async function copyToClipboard(text) {
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* fall back to execCommand below */ }
+  try {
+    const ta = document.createElement("textarea");
+    ta.className = "clipboard-helper";
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch { return false; }
+}
+
+function downloadBytes(filename, bytes, mime = "application/octet-stream") {
+  const blob = new Blob([bytes], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => { try { URL.revokeObjectURL(url); } catch { /* already gone */ } }, 60000);
+}
+
 function setBusy(on, text = "Working…") {
   state.busy = on;
   $("#busyBar").hidden = !on;
@@ -77,7 +116,15 @@ function setBusy(on, text = "Working…") {
   $$(".preset-btn").forEach((b) => { b.disabled = on; });
   const ac = $("#autoCleanToggle");
   if (ac) ac.disabled = on;
-  $$(".entity-clear,.entity-keep").forEach((b) => { b.disabled = on; });
+  const clearAllLocal = $("#clearAllLocalBtn");
+  if (clearAllLocal) clearAllLocal.disabled = on || !!state.pageError;
+  const exportBtn = $("#exportBtn");
+  if (exportBtn) exportBtn.disabled = on || !state.site;
+  $$(".entity-clear,.entity-keep,.entity-copy").forEach((b) => { b.disabled = on; });
+  // Cookie/list checkboxes rendered during a busy phase stay disabled until
+  // the next full re-render; sync them here so deletion never leaves the
+  // remaining rows impossible to select.
+  $$("#cookieList input[type=checkbox]").forEach((cb) => { cb.disabled = on; });
   syncCookieButtons();
   // Rows render with disabled Clear buttons while busy; re-render on
   // completion so controls become enabled again (previously they stayed
@@ -102,7 +149,7 @@ function updatePermissionBanner() {
       ? (state.scope.domain || suggestRegistrableDomain(state.site.hostname))
       : state.site.hostname;
     banner.querySelector("p").textContent =
-      `CrumbOff needs your permission to access cookies for ${target}. Access stays on this device: nothing is transmitted.`;
+      `CrumbOff needs permission to read cookies for ${target}. Access stays on this device.`;
   }
 }
 
@@ -166,18 +213,25 @@ async function refreshPage(includeKeys = false) {
 async function refreshLastCleanup() {
   const last = await loadLastCleanup();
   const node = $("#lastCleanup");
-  if (!last) { node.textContent = "No cleanup recorded yet."; return; }
+  const footer = $("#mainFooter");
+  if (!last) {
+    node.textContent = "";
+    if (footer) footer.hidden = true;
+    return;
+  }
   const when = new Date(last.at);
   const time = Number.isNaN(when.getTime()) ? "" : when.toLocaleString();
-  node.textContent = `Last cleaned ${time}: ${last.scopeLabel || last.host || ""}`;
-  node.title = node.textContent;
+  const shortScope = last.host || last.scopeLabel || "";
+  node.textContent = `Last cleaned ${time} · ${shortScope}`;
+  node.title = `Last cleaned ${time}: ${last.scopeLabel || last.host || ""}`;
+  if (footer) footer.hidden = false;
 }
 
 /* ---------- rendering: main ---------- */
 
 function cookieSubText() {
   if (state.cookiesError) return "Unavailable: see permission notice";
-  if (state.permissionNeeded) return "Permission needed — click Grant access";
+  if (state.permissionNeeded) return "Permission needed";
   const n = state.cookies.length;
   return n === 0 ? "None in scope" : `${formatCount(n)} cookie${n === 1 ? "" : "s"}`;
 }
@@ -285,6 +339,7 @@ function renderRows() {
     if (def.detail) {
       const detail = el("button", "row-detail", "›");
       detail.setAttribute("aria-label", `Manage ${def.label}`);
+      detail.disabled = isRowUnavailable(def.type) || state.busy;
       detail.addEventListener("click", () => showView(def.detail));
       li.appendChild(detail);
     }
@@ -343,6 +398,113 @@ async function maybeConfirm(title, body, label) {
   return confirmAction(title, body, label);
 }
 
+/* ---------- export ---------- */
+
+function exportTypeInfo(type) {
+  if (type === "cookies") {
+    if (state.cookiesError) return { available: false, note: "Unavailable" };
+    if (state.permissionNeeded) return { available: true, note: "Needs access" };
+    const n = state.cookies.length;
+    return { available: true, note: `${formatCount(n)} cookie${n === 1 ? "" : "s"}` };
+  }
+  if (state.pageError) return { available: false, note: "Unavailable" };
+  if (!state.page) return { available: false, note: "Checking" };
+  if (!state.page.supported || !state.page.supported[type]) return { available: false, note: "Not available" };
+  const c = state.page.counts?.[type];
+  const n = c === null || c === undefined ? "-" : formatCount(c);
+  if (type === "localStorage" || type === "sessionStorage") return { available: true, note: `${n} key${c === 1 ? "" : "s"}` };
+  if (type === "indexedDB") return { available: true, note: `${n} database${c === 1 ? "" : "s"}` };
+  if (type === "cacheStorage") return { available: true, note: `${n} cache${c === 1 ? "" : "s"}` };
+  if (type === "serviceWorkers") return { available: true, note: c === 0 ? "None registered" : `${n} registered` };
+  return { available: true, note: n };
+}
+
+function syncExportValuesRow() {
+  const cookiesBox = $('#exportBackdrop input[data-export-type="cookies"]');
+  const row = $("#exportValuesRow");
+  const valuesBox = $("#exportCookieValues");
+  const on = !!cookiesBox && cookiesBox.checked && !cookiesBox.disabled;
+  if (row) {
+    row.hidden = !on;
+    row.classList.toggle("disabled", !on);
+  }
+  if (valuesBox) valuesBox.disabled = !on;
+}
+
+function openExportModal() {
+  if (!state.site || state.busy) return;
+  const exportDomain = state.scope.domain || suggestRegistrableDomain(state.site.hostname);
+  $("#exportSubtitle").textContent = state.scope.mode === "domain"
+    ? `${state.site.host} · cookies for ${exportDomain} and subdomains`
+    : `${state.site.host} · this site only`;
+  let anyAvailable = false;
+  for (const cb of $$('#exportBackdrop input[data-export-type]')) {
+    const type = cb.dataset.exportType;
+    const info = exportTypeInfo(type);
+    cb.disabled = !info.available || state.busy;
+    cb.checked = info.available;
+    if (info.available) anyAvailable = true;
+    cb.closest(".export-opt")?.classList.toggle("disabled", !info.available);
+    const note = $(`[data-export-note="${type}"]`);
+    if (note) note.textContent = info.note;
+  }
+  const valuesBox = $("#exportCookieValues");
+  if (valuesBox) valuesBox.checked = !!state.settings?.exportIncludeCookieValues;
+  syncExportValuesRow();
+  $("#exportConfirm").disabled = !anyAvailable;
+  $("#exportBackdrop").hidden = false;
+  const first = $$('#exportBackdrop input[data-export-type]').find((cb) => !cb.disabled);
+  try { (first || $("#exportCancel"))?.focus(); } catch { /* focus is optional */ }
+}
+
+function closeExportModal() {
+  $("#exportBackdrop").hidden = true;
+}
+
+async function exportSelected() {
+  if (!state.site || state.busy) return;
+  const boxes = $$('#exportBackdrop input[data-export-type]');
+  const types = boxes.filter((cb) => cb.checked && !cb.disabled).map((cb) => cb.dataset.exportType);
+  const includeValues = !!($("#exportCookieValues").checked && types.includes("cookies"));
+  if (!types.length) { toast("Choose at least one item to export.", "warn"); return; }
+  closeExportModal();
+  setBusy(true, "Preparing ZIP…");
+  const notes = [];
+  try {
+    const runTypes = new Set(types);
+    if (runTypes.has("cookies") && B.hasPermissions()) {
+      // Gesture-safe: permission request is the first async browser call here.
+      let granted = false;
+      try { granted = await requestSitePermission(state.site, state.scope); } catch { granted = false; }
+      if (!granted) {
+        runTypes.delete("cookies");
+        notes.push("Cookie access was not granted, so cookies were skipped.");
+      } else if (state.permissionNeeded) {
+        try { await refreshCookies(); } catch { /* export reads cookies directly */ }
+      }
+    }
+    if (!runTypes.size) { toast(notes[0] || "Nothing was exported.", "warn"); return; }
+    const result = await collectSiteExport({
+      tab: state.tab, site: state.site, scope: state.scope, types: [...runTypes],
+      includeCookieValues: includeValues,
+      protectedCookies: state.settings?.protectedCookies || [],
+      appVersion: B.manifestVersion(),
+    });
+    const allNotes = [...notes, ...(result.warnings || [])];
+    if (!result.ok) {
+      toast(`Nothing was exported. ${allNotes.join(" ")}`.trim(), "error");
+      return;
+    }
+    downloadBytes(result.filename, result.bytes, "application/zip");
+    toast(allNotes.length ? `Exported ${result.filename}. Notes: ${allNotes.join(" ")}` : `Exported ${result.filename}.`, allNotes.length ? "warn" : "ok");
+    try { await refreshAll(); } catch { /* export already succeeded */ }
+  } catch {
+    toast("Export could not finish.", "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
 function scopeWarningText(extraTypes) {
   const scopeDesc = describeScope(state.site, state.scope);
   let text = `This will delete the selected data for ${scopeDesc}.\n\nSelected: ${extraTypes.join(", ")}.`;
@@ -392,8 +554,9 @@ async function doClean(types, { cookieAccessGranted = null } = {}) {
     reportResults(results);
   } finally {
     // Stay busy until the re-inspection finishes, so controls cannot
-    // start a second overlapping cleanup mid-refresh.
-    try { await refreshAll(); await refreshLastCleanup(); } catch { /* keep the UI responsive */ }
+    // start a second overlapping cleanup mid-refresh. The footer read is
+    // independent of the site refresh, so overlap them.
+    try { await Promise.all([refreshAll(), refreshLastCleanup().catch(() => {})]); } catch { /* keep the UI responsive */ }
     setBusy(false);
   }
 }
@@ -433,9 +596,11 @@ async function clearOneType(type, rowEl) {
   } finally {
     rowEl?.classList.remove("busy");
     try {
-      await refreshAll();
-      if (type === "localStorage") await refreshPage(true);
-      await refreshLastCleanup();
+      // One page inspection handles both counts and Local Storage keys.
+      await Promise.all([
+        refreshAll({ includeLocalKeys: type === "localStorage" }),
+        refreshLastCleanup().catch(() => {}),
+      ]);
     } catch { /* keep the UI responsive */ }
     setBusy(false);
   }
@@ -467,49 +632,151 @@ async function cleanSelected() {
 
 const COOKIE_RENDER_LIMIT = 150;
 
+function scopeShortText() {
+  if (!state.site) return "";
+  if (state.scope.mode === "domain") {
+    const d = state.scope.domain || suggestRegistrableDomain(state.site.hostname);
+    return `${d} and all subdomains (cookies only)`;
+  }
+  return `${state.site.hostname} + parent-domain cookies`;
+}
+
+function formatCookieExpiry(c) {
+  if (!c.expirationDate) return { text: "Session", title: "Session cookie" };
+  const d = new Date(c.expirationDate * 1000);
+  if (Number.isNaN(d.getTime())) return { text: "Expiry unknown", title: "Expiry unknown" };
+  const diff = d.getTime() - Date.now();
+  const text = diff > 0 && diff < 86400000
+    ? `Expires ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    : `Expires ${d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}`;
+  return { text, title: `Expires ${d.toLocaleString()}` };
+}
+
+function sameSiteLabel(value) {
+  const map = { no_restriction: "SameSite=None", none: "SameSite=None", lax: "SameSite=Lax", strict: "SameSite=Strict", unspecified: "SameSite=Unspecified" };
+  const key = String(value || "unspecified").toLowerCase();
+  return map[key] || `SameSite=${value || "Unspecified"}`;
+}
+
 function renderCookiesView() {
-  $("#cookiesScopeLabel").textContent = `In scope: ${describeScope(state.site, state.scope)}`;
-  const query = ($("#cookieSearch")?.value || "").trim().toLowerCase();
+  const scopeText = scopeShortText();
+  const scopeEl = $("#cookiesScopeLabel");
+  scopeEl.textContent = `Scope: ${scopeText}`;
+  scopeEl.title = `In scope: ${describeScope(state.site, state.scope)}`;
+  const ul = $("#cookieList");
+  const empty = $("#cookiesEmpty");
+  const count = $("#cookieCountLabel");
+  const searchValue = $("#cookieSearch")?.value || "";
+  const query = searchValue.trim().toLowerCase();
+
+  // Missing access or a read error must never look like an empty cookie jar.
+  if (state.cookiesError || state.permissionNeeded) {
+    count.textContent = state.cookiesError ? "Unavailable" : "Permission needed";
+    empty.hidden = false;
+    empty.textContent = state.cookiesError
+      ? `Could not read cookies: ${friendlyMessage(state.cookiesError)}`
+      : "Cookie access is needed for this scope. Go back, grant access, then open Cookies again.";
+    ul.replaceChildren();
+    syncCookieButtons();
+    return;
+  }
+
   const filtered = query
     ? state.cookies.filter((c) => (c._search || `${c.name || ""} ${(c.domain || "")}`).toLowerCase().includes(query))
     : state.cookies;
   const shown = filtered.slice(0, COOKIE_RENDER_LIMIT);
-  $("#cookieCountLabel").textContent = query
+  count.textContent = query
     ? `${filtered.length} of ${state.cookies.length} cookies`
     : (filtered.length > COOKIE_RENDER_LIMIT
       ? `showing ${COOKIE_RENDER_LIMIT} of ${filtered.length} (search to narrow)`
       : `${state.cookies.length} cookie${state.cookies.length === 1 ? "" : "s"}`);
-  $("#cookiesEmpty").hidden = filtered.length !== 0 || !!state.cookiesError;
-  const ul = $("#cookieList");
+  empty.hidden = filtered.length !== 0;
+  empty.textContent = query && filtered.length === 0
+    ? `No cookies match “${searchValue.trim()}”.`
+    : "No cookies in this scope.";
   const frag = document.createDocumentFragment();
   for (const c of shown) {
+    const key = cookieKey(c);
     const li = el("li", "entity");
     const cb = document.createElement("input");
-    cb.type = "checkbox"; cb.dataset.cookieKey = cookieKey(c);
+    cb.type = "checkbox"; cb.dataset.cookieKey = key;
     cb.disabled = state.busy;
-    cb.checked = state.cookieSelection.has(cookieKey(c));
+    cb.checked = state.cookieSelection.has(key);
     cb.setAttribute("aria-label", `Select cookie ${c.name}`);
     cb.addEventListener("change", () => {
-      if (cb.checked) state.cookieSelection.add(cookieKey(c));
-      else state.cookieSelection.delete(cookieKey(c));
+      if (cb.checked) state.cookieSelection.add(key);
+      else state.cookieSelection.delete(key);
       syncCookieButtons();
     });
     const main = el("div", "entity-main");
     main.append(el("div", "entity-name", c.name));
-    const expires = c.expirationDate ? new Date(c.expirationDate * 1000).toLocaleString() : "Session cookie";
-    main.append(el("div", "entity-meta", `${c.domain} · ${c.path} · ${expires}`));
+
+    const meta = el("div", "entity-meta");
+    const expiry = formatCookieExpiry(c);
+    const expiryEl = el("span", "entity-expiry", expiry.text);
+    expiryEl.title = expiry.title;
+    meta.append(
+      el("span", "entity-domain", c.domain || ""),
+      el("span", "sep", "·"),
+      el("span", "entity-path", c.path || "/"),
+      el("span", "sep", "·"),
+      expiryEl,
+    );
+    main.append(meta);
+
     if (state.settings?.showCookieValues) {
-      main.append(el("div", "entity-value", c.value ? `value: ${String(c.value).slice(0, 80)}${String(c.value).length > 80 ? "…" : ""}` : "value: (empty)"));
+      const raw = c.value == null ? "" : String(c.value);
+      const valueEl = el("div", "entity-value", raw ? `${raw.slice(0, 80)}${raw.length > 80 ? "…" : ""}` : "(empty)");
+      valueEl.title = raw.length > 80 ? `${raw.slice(0, 400)}${raw.length > 400 ? "…" : ""}` : raw;
+      if (!raw) valueEl.classList.add("is-empty");
+      main.append(valueEl);
     }
+
+    const protectedNow = isProtectedCookie(c, state.settings?.protectedCookies || []);
+    const footer = el("div", "entity-footer");
     const flags = el("div", "flags");
+    if (protectedNow) flags.append(el("span", "badge keep", "Kept"));
     if (c.secure) flags.append(el("span", "badge", "Secure"));
     if (c.httpOnly) flags.append(el("span", "badge", "HttpOnly"));
-    flags.append(el("span", "badge", c.sameSite));
+    flags.append(el("span", "badge", sameSiteLabel(c.sameSite)));
     if (c.partitionKey) flags.append(el("span", "badge", "Partitioned"));
-    const protectedNow = isProtectedCookie(c, state.settings?.protectedCookies || []);
-    if (protectedNow) flags.append(el("span", "badge keep", "Kept"));
-    main.append(flags);
+
+    const actions = el("div", "entity-actions");
+    const copyBtn = el("button", "entity-copy", "Copy");
+    copyBtn.title = "Copy name and value";
+    copyBtn.setAttribute("aria-label", `Copy ${c.name} value`);
+    copyBtn.addEventListener("click", async () => {
+      if (state.busy) return;
+      let value = c.value;
+      if (value == null) {
+        copyBtn.disabled = true;
+        copyBtn.textContent = "Copying…";
+        try {
+          const r = await listCookies(state.site, state.scope, {
+            includeValues: true,
+            storeId: state.tab?.cookieStoreId ?? null,
+            name: c.name,
+          });
+          if (r.error || r.permissionNeeded) {
+            toast(`Could not read ${c.name}: ${friendlyMessage(r.error || "Permission needed")}`, "error");
+            return;
+          }
+          const match = r.cookies.find((x) => cookieKey(x) === key);
+          if (!match) { toast(`Cookie ${c.name} is no longer there.`, "warn"); return; }
+          value = match.value ?? "";
+        } catch {
+          toast(`Could not read ${c.name}.`, "error");
+          return;
+        } finally {
+          copyBtn.disabled = state.busy;
+          copyBtn.textContent = "Copy";
+        }
+      }
+      const ok = await copyToClipboard(`${c.name}=${value ?? ""}`);
+      toast(ok ? `Copied ${c.name}=value.` : `Could not copy ${c.name}.`, ok ? "ok" : "error");
+    });
     const keepBtn = el("button", "entity-keep", protectedNow ? "Unkeep" : "Keep");
+    keepBtn.setAttribute("aria-pressed", String(protectedNow));
     keepBtn.title = protectedNow
       ? "Remove protection: bulk cleanup may delete this cookie again"
       : "Protect this cookie from bulk cleanup (individual Delete still works)";
@@ -542,11 +809,14 @@ function renderCookiesView() {
         toast(`Could not delete ${c.name}.`, "error");
       } finally {
         try { await refreshAll(); } catch { /* keep the UI responsive */ }
-        renderCookiesView();
         setBusy(false);
+        renderCookiesView();
       }
     });
-    li.append(cb, main, keepBtn, del);
+    actions.append(copyBtn, keepBtn, del);
+    footer.append(flags, actions);
+    main.append(footer);
+    li.append(cb, main);
     frag.appendChild(li);
   }
   ul.replaceChildren(frag);
@@ -558,7 +828,12 @@ function selectedCookies() {
 }
 
 function syncCookieButtons() {
-  $("#deleteSelectedCookies").disabled = selectedCookies().length === 0 || state.busy;
+  // state.cookieSelection is pruned to live cookie keys on every refresh,
+  // so its size is the selected count without filtering the full jar.
+  const selected = state.cookieSelection.size;
+  const selectedBtn = $("#deleteSelectedCookies");
+  selectedBtn.disabled = selected === 0 || state.busy;
+  selectedBtn.textContent = selected > 0 ? `Delete selected (${selected})` : "Delete selected";
   $("#deleteAllCookies").disabled = state.busy || state.cookies.length === 0;
 }
 
@@ -589,8 +864,8 @@ async function deleteCookiesAction(list) {
     toast("Cookie deletion could not finish.", "error");
   } finally {
     try { await refreshAll(); } catch { /* keep the UI responsive */ }
-    renderCookiesView();
     setBusy(false);
+    renderCookiesView();
   }
 }
 
@@ -606,12 +881,16 @@ async function renderLocalView() {
 }
 
 function renderLocalEntries() {
+  const clearAll = $("#clearAllLocalBtn");
   if (state.pageError) {
+    $("#localCountLabel").textContent = "";
+    if (clearAll) clearAll.disabled = true;
     $("#localEmpty").hidden = false;
     $("#localEmpty").textContent = `Unavailable: ${friendlyMessage(state.pageError)}`;
     $("#localList").replaceChildren();
     return;
   }
+  if (clearAll) clearAll.disabled = state.busy;
   const entries = [...(state.localEntries ?? [])].sort((a, b) => (b.bytes || 0) - (a.bytes || 0));
   $("#localCountLabel").textContent = `${entries.length} key${entries.length === 1 ? "" : "s"} · ~${formatBytes(state.page?.localBytesApprox || 0)}`;
   $("#localEmpty").textContent = "This origin has no Local Storage entries.";
@@ -619,11 +898,40 @@ function renderLocalEntries() {
   const ul = $("#localList");
   const frag = document.createDocumentFragment();
   for (const e of entries) {
-    const li = el("li", "entity");
+    const li = el("li", "entity entity-local");
     const main = el("div", "entity-main");
     main.append(el("div", "entity-name", e.key));
-    main.append(el("div", "entity-value", e.value ? e.value : "(empty)"));
-    main.append(el("div", "entity-meta", `~${formatBytes(e.bytes)}${e.truncated ? " · value truncated" : ""}`));
+    const valueEl = el("div", "entity-value", e.value ? e.value : "(empty)");
+    if (!e.value) valueEl.classList.add("is-empty");
+    main.append(valueEl);
+    const footer = el("div", "entity-footer");
+    footer.append(el("span", "entity-size", `~${formatBytes(e.bytes)}${e.truncated ? " · value truncated" : ""}`));
+    const actions = el("div", "entity-actions");
+    const copyBtn = el("button", "entity-copy", "Copy");
+    copyBtn.title = "Copy key and value";
+    copyBtn.setAttribute("aria-label", `Copy ${e.key} value`);
+    copyBtn.addEventListener("click", async () => {
+      if (state.busy) return;
+      let value = e.value;
+      if (e.truncated) {
+        copyBtn.disabled = true;
+        copyBtn.textContent = "Copying…";
+        try {
+          const r = await readLocalStorageValue(state.tab.id, e.key);
+          if (!r.ok) { toast(`Could not read ${e.key}${r.message ? `: ${r.message}` : ""}`, "error"); return; }
+          if (!r.existed) { toast(`Key ${e.key} is no longer there.`, "warn"); return; }
+          value = r.value;
+        } catch {
+          toast(`Could not read ${e.key}.`, "error");
+          return;
+        } finally {
+          copyBtn.disabled = state.busy;
+          copyBtn.textContent = "Copy";
+        }
+      }
+      const ok = await copyToClipboard(`${e.key}=${value ?? ""}`);
+      toast(ok ? `Copied ${e.key}=value.` : `Could not copy ${e.key}.`, ok ? "ok" : "error");
+    });
     const del = el("button", "entity-clear", "Delete");
     del.addEventListener("click", async () => {
       if (state.busy) return;
@@ -634,12 +942,14 @@ function renderLocalEntries() {
           : `Could not delete ${e.key}${r.message ? ": " + r.message : ""}`, r.ok ? "ok" : "error");
       } finally {
         try { await refreshPage(true); } catch { /* keep the recorded entries */ }
-        renderLocalEntries();
         setBusy(false);
-        renderRows();
+        renderLocalEntries();
       }
     });
-    li.append(main, del);
+    actions.append(copyBtn, del);
+    footer.append(actions);
+    main.append(footer);
+    li.append(main);
     frag.appendChild(li);
   }
   ul.replaceChildren(frag);
@@ -671,8 +981,8 @@ function renderScope() {
 
 /* ---------- init ---------- */
 
-async function refreshAll() {
-  await Promise.all([refreshCookies(), refreshPage(false)]);
+async function refreshAll({ includeLocalKeys = false } = {}) {
+  await Promise.all([refreshCookies(), refreshPage(includeLocalKeys)]);
   renderRows();
   updatePermissionBanner();
 }
@@ -695,8 +1005,11 @@ async function init() {
     B.activeTab().catch(() => null),
   ]);
   state.settings = settings;
+  state.selected = new Set(typesForPreset(state.settings.presetOnOpen || "all"));
   document.body.dataset.accent = state.settings.accent || "amber";
   state.tab = tab;
+  // Always refresh the footer, including state-box paths (restricted pages).
+  refreshLastCleanup().catch(() => {});
 
   if (!B.supported) {
     showStateBox("CrumbOff APIs unavailable", "This popup needs the WebExtension APIs (tabs, cookies, scripting). Your browser may not support them in this context.");
@@ -712,13 +1025,17 @@ async function init() {
     return;
   }
   state.site = parsed;
+  const exportBtn = $("#exportBtn");
+  if (exportBtn) exportBtn.hidden = false;
   state.scope = { mode: state.settings.defaultScope === "domain" ? "domain" : "origin", domain: suggestRegistrableDomain(parsed.hostname) };
   $("#domainInput").value = state.scope.domain;
 
   // site card
   $("#siteCard").hidden = false;
   $("#siteHost").textContent = parsed.host;
+  $("#siteHost").title = parsed.host;
   $("#siteOrigin").textContent = parsed.origin;
+  $("#siteOrigin").title = parsed.origin;
   const fav = $("#siteFavicon"), avatar = $("#siteAvatar");
   if (tab.favIconUrl) {
     fav.hidden = false; avatar.hidden = true;
@@ -740,19 +1057,26 @@ async function init() {
 
   setBusy(true, "Inspecting this site…");
   try { await refreshAll(); } finally { setBusy(false); }
-  await refreshLastCleanup();
 }
 
 /* ---------- wiring ---------- */
 
 $("#settingsBtn").addEventListener("click", openSettings);
-$("#openSettingsLink").addEventListener("click", openSettings);
+$("#openSettingsLink")?.addEventListener("click", openSettings);
 async function openSettings() {
   try {
     if (await B.openOptionsPage()) return;
   } catch { /* fall through */ }
   window.open(B.extensionUrl("options/options.html"), "_blank");
 }
+
+$("#exportBtn")?.addEventListener("click", openExportModal);
+$("#exportCancel")?.addEventListener("click", closeExportModal);
+$("#exportBackdrop")?.addEventListener("click", (ev) => {
+  if (ev.target === $("#exportBackdrop")) closeExportModal();
+});
+$('#exportBackdrop input[data-export-type="cookies"]')?.addEventListener("change", syncExportValuesRow);
+$("#exportConfirm")?.addEventListener("click", exportSelected);
 
 $("#grantBtn").addEventListener("click", async () => {
   if (!state.site) return;
@@ -808,9 +1132,9 @@ $("#clearAllLocalBtn").addEventListener("click", async () => {
     const r = await clearPageStorageType(state.tab.id, "localStorage");
     reportResults({ localStorage: r });
   } finally {
-    try { await refreshAll(); await refreshPage(true); } catch { /* keep the UI responsive */ }
-    renderLocalEntries();
+    try { await refreshAll({ includeLocalKeys: true }); } catch { /* keep the UI responsive */ }
     setBusy(false);
+    renderLocalEntries();
   }
 });
 $$("[data-back]").forEach((b) => b.addEventListener("click", () => { showView("main"); renderRows(); }));
@@ -819,11 +1143,7 @@ $$("[data-back]").forEach((b) => b.addEventListener("click", () => { showView("m
 $$(".preset-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     if (state.busy) return;
-    const preset = btn.dataset.preset;
-    state.selected = new Set(
-      preset === "cookies" ? ["cookies"]
-      : preset === "quick" ? ["cookies", "localStorage"]
-      : STORAGE_TYPES);
+    state.selected = new Set(typesForPreset(btn.dataset.preset));
     renderRows();
   });
 });
@@ -879,7 +1199,9 @@ $("#autoCleanToggle")?.addEventListener("change", async (ev) => {
 
 /* Escape closes the modal or goes back a view. "/" focuses cookie search. */
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "/" && !$("#cookiesView").hidden && document.activeElement?.tagName !== "INPUT") {
+  const exportOpen = !$("#exportBackdrop").hidden;
+  const confirmOpen = !$("#modalBackdrop").hidden;
+  if (ev.key === "/" && !$("#cookiesView").hidden && !exportOpen && !confirmOpen && document.activeElement?.tagName !== "INPUT") {
     ev.preventDefault();
     $("#cookieSearch")?.focus();
     return;
@@ -887,7 +1209,8 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key !== "Escape") return;
   // Route through Cancel so the pending confirmAction promise resolves
   // (hiding the backdrop directly would leak it forever).
-  if (!$("#modalBackdrop").hidden) { $("#modalCancel").click(); return; }
+  if (confirmOpen) { $("#modalCancel").click(); return; }
+  if (exportOpen) { closeExportModal(); return; }
   if (!$("#cookiesView").hidden || !$("#localView").hidden) showView("main");
 });
 

@@ -131,3 +131,23 @@ test("clear indexedDB / cache / service workers actually empties", async () => {
   r = await runInPageEnv(env, pageUnregisterServiceWorkers);
   assert.equal(r.ok, true); assert.equal(env.navigator.serviceWorker._regs.size, 0);
 });
+
+test("pageClearCacheStorage handles many caches with bounded concurrency", async () => {
+  const names = Array.from({ length: 40 }, (_, i) => `cache-${i}`);
+  const env = makePageEnv("https://a.test", { caches: names });
+  let inFlight = 0, maxInFlight = 0;
+  const origDelete = env.caches.delete.bind(env.caches);
+  env.caches.delete = async (name) => {
+    inFlight++;
+    if (inFlight > maxInFlight) maxInFlight = inFlight;
+    await new Promise((r) => setTimeout(r, 1));
+    try { return await origDelete(name); } finally { inFlight--; }
+  };
+  const r = await runInPageEnv(env, pageClearCacheStorage);
+  assert.equal(r.ok, true);
+  assert.equal(r.deleted, 40);
+  assert.equal(r.failed, 0);
+  assert.equal(env.caches._names.size, 0);
+  assert.ok(maxInFlight <= 8, `expected at most 8 in flight, saw ${maxInFlight}`);
+  assert.ok(maxInFlight >= 2, `expected overlapping deletes, saw ${maxInFlight}`);
+});

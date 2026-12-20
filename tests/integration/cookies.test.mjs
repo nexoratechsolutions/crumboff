@@ -32,6 +32,15 @@ async function setup({ cookies = jar(), granted = true, engine = "chrome", activ
   return { fake, gets, reqs };
 }
 
+test("listCookies exact name filter queries one name for Copy", async () => {
+  const { gets } = await setup();
+  const { listCookies } = await import("../../src/core/cookies.js");
+  const r = await listCookies(SITE, ORIGIN, { storeId: "0", name: "hostonly" });
+  assert.equal(gets.length, 1);
+  assert.equal(gets[0].name, "hostonly");
+  assert.deepEqual(r.cookies.map((c) => c.name), ["hostonly"]);
+});
+
 test("origin listing: ONE url query, includes host-only + parent-domain, excludes siblings, dedupes identity", async () => {
   const { fake, gets } = await setup();
   const { listCookies } = await import("../../src/core/cookies.js");

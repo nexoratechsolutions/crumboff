@@ -46,6 +46,9 @@ export const B = {
     const r = rawApi();
     return r?.runtime?.getURL ? r.runtime.getURL(path) : path;
   },
+  manifestVersion() {
+    try { return rawApi()?.runtime?.getManifest?.()?.version || ""; } catch { return ""; }
+  },
   async openOptionsPage() {
     const r = rawApi();
     if (r?.runtime?.openOptionsPage) { await callApi((cb) => r.runtime.openOptionsPage(cb)); return true; }

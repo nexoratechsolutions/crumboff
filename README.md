@@ -39,8 +39,9 @@ CrumbOff fixes that with one popup:
 - **Selective cleaning**: clean everything, or pick individual storage
   types. Each row also has its own Clear button.
 - **Cookie manager**: browse cookies by name, domain, path, expiry and
-  Secure/HttpOnly/SameSite flags, with search. Delete one, some, or all
-  in scope. Cookie values stay hidden unless you turn them on in Settings.
+  Secure/HttpOnly/SameSite flags, with search. Copy any cookie as
+  `name=value`, then Delete one, some, or all in scope. Cookie values stay
+  hidden unless you turn them on in Settings.
 - **Keep what matters**: mark cookies to protect (for example your login
   session). Bulk cleanup skips them and tells you how many were kept.
 - **Optional auto-clean**: per site, clean cookies automatically when a
@@ -48,7 +49,10 @@ CrumbOff fixes that with one popup:
 - **Presets and history**: one-tap Cookies only / Quick / Everything
   selections, plus a local, clearable cleanup history (metadata only).
 - **Local Storage inspector**: list keys (and truncated values) for the
-  origin, delete keys one by one.
+  origin, copy a key as `key=value`, delete keys one by one.
+- **ZIP export**: from the popup header, pick cookies, Local Storage,
+  Session Storage, IndexedDB, Cache Storage or service workers and
+  download a ZIP. Cookie values are optional. Exports stay on your device.
 - **Two scopes, always labelled**: *This origin only*, or *Entire
   domain* for cookies across subdomains. Domain-wide actions explain
   the scope and ask first. Page storage is always origin-scoped,
@@ -92,7 +96,8 @@ and is intentionally not charted):
 
 ![CrumbOff benchmarks](assets/branding/benchmark.svg)
 
-Reproduce with `node scripts/benchmark.mjs` and `npm run test:e2e`.
+Reproduce with `npm run perf`, `npm run benchmark`, `npm run test:e2e` and
+`npm run test:e2e:firefox`.
 Numbers and method: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Privacy first
@@ -101,9 +106,10 @@ Numbers and method: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
   requests, no remote code. There is no server.
 - **Least-privilege permissions.** Host access is asked per site, only
   when you use the feature, never at install time.
-- **No background activity.** No timers, no polling, no content scripts
-  on any page. Work happens only while the popup is open.
-- **Tiny.** About 78 KiB unpacked, zero runtime dependencies.
+- **No idle background work.** No timers, no polling, no content scripts
+  on any page. The background script only seeds defaults on install and
+  handles opt-in auto-clean when enabled; otherwise it stays idle.
+- **Small.** About 196 KiB unpacked, zero runtime dependencies.
 
 Details: [Privacy](docs/PRIVACY.md) · [Security](SECURITY.md)
 
@@ -115,8 +121,8 @@ Details: [Privacy](docs/PRIVACY.md) · [Security](SECURITY.md)
 | Microsoft Edge 159 | Verified end-to-end (Playwright E2E) |
 | Brave 159 | Verified end-to-end (Playwright E2E) |
 | Opera | Same Chromium MV3 package; not yet run |
-| Mozilla Firefox 162 (142+ supported) | Installs, lists, and renders its popup in real Firefox; Mozilla linter clean. Toolbar click-through cleaning is not yet automated (tooling limits, see [compatibility](docs/BROWSER_COMPATIBILITY.md)) |
-| Firefox for Android 142+ | Declared and lint-clean; responsive UI. No device run yet |
+| Mozilla Firefox 162 (142+ supported) | Verified end-to-end in real Firefox: temporary install, real popup render, production cleanSite for all six storage types re-inspected empty, and background auto-clean ([test](tests/e2e/firefox_e2e.py), [compatibility](docs/BROWSER_COMPATIBILITY.md)) |
+| Firefox for Android 142+ | Declared in manifest; responsive/coarse-pointer checks passed at 320/360/390 px in headless Chromium. No device/emulator run yet: supported by design, not device-verified |
 
 Not every browser exposes every capability. Where a browser cannot do
 something, CrumbOff says so in the popup instead of pretending.

@@ -7,6 +7,9 @@
 //     host's cookies when its tab closes.
 //     Listeners are registered unconditionally but only act when a rule
 //     matches; there are no timers or intervals.
+//     State is loaded lazily: with no auto-clean rules a worker wake
+//     reads settings at most once and never reads or writes tab-host
+//     state, so idle users pay almost nothing.
 // Classic script (no imports): MV3 service worker in Chrome, non-persistent
 // background page in Firefox.
 (function () {
@@ -17,8 +20,10 @@
   var HISTORY_LIMIT = 50;
   var DEFAULTS = {
     defaultScope: "origin",
+    presetOnOpen: "all",
     confirmBeforeClean: true,
     showCookieValues: false,
+    exportIncludeCookieValues: false,
     accent: "amber",
     protectedCookies: [],
     autoCleanHosts: [],
@@ -41,11 +46,27 @@
     });
   }
 
+  /* -------- settings (cached per worker lifetime, kept fresh by onChanged) -------- */
+  var settingsCache = null;
+  var settingsLoadPromise = null;
+
   function getSettings() {
-    return call(function (cb) { return api.storage.local.get(SETTINGS_KEY, cb); }).then(function (data) {
-      var stored = (data && data[SETTINGS_KEY]) || {};
-      return Object.assign({}, DEFAULTS, stored);
-    }).catch(function () { return Object.assign({}, DEFAULTS); });
+    if (settingsCache) return Promise.resolve(Object.assign({}, DEFAULTS, settingsCache));
+    // Dedupe concurrent cold loads (burst of tab events on worker wake) into
+    // one storage read; later events reuse the cached object.
+    if (!settingsLoadPromise) {
+      settingsLoadPromise = call(function (cb) { return api.storage.local.get(SETTINGS_KEY, cb); }).then(function (data) {
+        var stored = (data && data[SETTINGS_KEY]) || {};
+        settingsCache = Object.assign({}, DEFAULTS, stored);
+      }).catch(function () { /* fall back to defaults without caching */ }).then(function () {
+        settingsLoadPromise = null;
+      });
+    }
+    return settingsLoadPromise.then(function () { return Object.assign({}, DEFAULTS, settingsCache || {}); });
+  }
+
+  function hasAutoRules(settings) {
+    return !!(settings && settings.autoCleanHosts && settings.autoCleanHosts.length);
   }
 
   function seedDefaults() {
@@ -70,10 +91,13 @@
   // MV3 service workers are terminated after idle periods, which used to
   // wipe this map: a tab learned before the nap would close afterwards
   // with no recorded host and auto-clean would silently do nothing.
-  // Persist to storage.session (survives worker restarts within a
-  // browser session, cleared on browser restart so tabIds are never
+  // Persist to storage.session (in-memory, survives worker restarts within
+  // a browser session, cleared on browser restart so tabIds are never
   // stale across sessions); fall back to storage.local elsewhere.
   var hostsLoad = null;
+  var seedPromise = null;
+  var hostsWrite = null;
+  var hostsWriteQueued = false;
 
   function stripBrackets(h) {
     return typeof h === "string" && h.charAt(0) === "[" && h.charAt(h.length - 1) === "]"
@@ -89,7 +113,7 @@
     return null;
   }
 
-  function persistTabHosts() {
+  function writeHostsNow() {
     var area = hostsArea();
     if (!area) return Promise.resolve();
     var obj = {};
@@ -97,28 +121,75 @@
     return call(function (cb) { return area.set(obj, cb); }).catch(function () { /* best-effort */ });
   }
 
+  // Coalesce rapid tab navigations into at most one in-flight write plus
+  // one queued follow-up carry the latest map, instead of one write per event.
+  function persistTabHosts() {
+    if (hostsWrite) {
+      hostsWriteQueued = true;
+      return hostsWrite;
+    }
+    hostsWrite = writeHostsNow().then(function flush() {
+      if (hostsWriteQueued) {
+        hostsWriteQueued = false;
+        return writeHostsNow().then(flush);
+      }
+      hostsWrite = null;
+    });
+    return hostsWrite;
+  }
+
   function loadTabHosts() {
     var area = hostsArea();
-    if (!area) { hostsLoad = Promise.resolve(); return hostsLoad; }
-    hostsLoad = call(function (cb) { return area.get(HOSTS_KEY, cb); }).then(function (data) {
+    if (!area) return Promise.resolve();
+    return call(function (cb) { return area.get(HOSTS_KEY, cb); }).then(function (data) {
       var saved = (data && data[HOSTS_KEY]) || {};
       Object.keys(saved).forEach(function (id) {
         if (!(id in tabHosts)) tabHosts[id] = saved[id]; // events this wake win
       });
     }).catch(function () { /* memory-only */ });
-    return hostsLoad;
   }
 
-  function seedTabHosts() {
-    if (!api.tabs || typeof api.tabs.query !== "function") return;
-    // Seeding every tab on every worker wake is wasted work when the
-    // user has no auto-clean rules (the common case). One settings
-    // read gates it; tab-close handling itself stays event-driven.
-    getSettings().then(function (settings) {
-      if (!settings.autoCleanHosts || !settings.autoCleanHosts.length) return;
-      return call(function (cb) { return api.tabs.query({}, cb); });
-    }).then(function (tabs) {
-      if (!tabs) return;
+  function clearPersistedHosts() {
+    var area = hostsArea();
+    if (!area) return Promise.resolve();
+    if (typeof area.remove === "function") {
+      return call(function (cb) { return area.remove(HOSTS_KEY, cb); }).catch(function () {});
+    }
+    var obj = {};
+    obj[HOSTS_KEY] = {};
+    return call(function (cb) { return area.set(obj, cb); }).catch(function () {});
+  }
+
+  function clearTabHosts() {
+    var wait = hostsLoad || Promise.resolve();
+    tabHosts = {};
+    hostsLoad = null;
+    seedPromise = null;
+    hostsWriteQueued = false;
+    wait.then(clearPersistedHosts, clearPersistedHosts);
+  }
+
+  function rememberTabHost(tabId, urlString) {
+    try {
+      var u = new URL(urlString);
+      if (u.protocol === "http:" || u.protocol === "https:") {
+        var host = stripBrackets(u.hostname);
+        if (tabHosts[tabId] !== host) {
+          tabHosts[tabId] = host;
+          persistTabHosts();
+        }
+      } else if (tabId in tabHosts) {
+        // Navigated to a browser/internal page: the old site is no longer
+        // in this tab, so do not auto-clean it later when the tab closes.
+        delete tabHosts[tabId];
+        persistTabHosts();
+      }
+    } catch (e) { /* ignore non-URL updates */ }
+  }
+
+  function seedOpenTabs() {
+    if (!api.tabs || typeof api.tabs.query !== "function") return Promise.resolve();
+    return call(function (cb) { return api.tabs.query({}, cb); }).then(function (tabs) {
       if (!Array.isArray(tabs)) return;
       var changed = false;
       tabs.forEach(function (tab) {
@@ -136,17 +207,25 @@
     }).catch(function () { /* no tabs permission: nothing to seed */ });
   }
 
-  function rememberTabHost(tabId, urlString) {
-    try {
-      var u = new URL(urlString);
-      if (u.protocol === "http:" || u.protocol === "https:") {
-        var host = stripBrackets(u.hostname);
-        if (tabHosts[tabId] !== host) {
-          tabHosts[tabId] = host;
-          persistTabHosts();
-        }
-      }
-    } catch (e) { /* ignore non-URL updates */ }
+  // Load persisted hosts and seed open tabs once, only when rules exist.
+  function ensureHostsReady(settings) {
+    if (!hasAutoRules(settings)) return Promise.resolve(false);
+    if (!hostsLoad) hostsLoad = loadTabHosts();
+    return hostsLoad.then(function () {
+      if (!seedPromise) seedPromise = seedOpenTabs();
+      return seedPromise;
+    }).then(function () { return true; });
+  }
+
+  function onSettingsChanged(settings) {
+    settingsCache = Object.assign({}, DEFAULTS, settings || {});
+    if (!hasAutoRules(settingsCache)) {
+      // Turning auto-clean off drops tracking state instead of keeping a
+      // stale map/session entry for the rest of the browser session.
+      clearTabHosts();
+      return;
+    }
+    ensureHostsReady(settingsCache).catch(function () {});
   }
 
   function stripDot(d) { return d && d.charAt(0) === "." ? d.slice(1) : d; }
@@ -187,6 +266,49 @@
     });
   }
 
+  function cookieKey(c) {
+    var pk = c.partitionKey && typeof c.partitionKey === "object"
+      ? (c.partitionKey.topLevelSite || "") + "|" + (c.partitionKey.hasCrossSiteAncestor ? 1 : 0)
+      : "";
+    return (c.name || "") + "|" + normHost(c.domain || c.hostOnlyDomain || "") + "|" +
+      (c.path || "/") + "|" + (c.storeId || "") + "|" + pk;
+  }
+
+  function mapLimit(items, limit, fn) {
+    var out = new Array(items.length);
+    var next = 0;
+    function worker() {
+      if (next >= items.length) return Promise.resolve();
+      var i = next++;
+      return Promise.resolve(fn(items[i], i)).then(function (value) {
+        out[i] = value;
+        return worker();
+      });
+    }
+    var workers = [];
+    for (var w = 0; w < Math.min(limit, items.length); w++) workers.push(worker());
+    return Promise.all(workers).then(function () { return out; });
+  }
+
+  function removeOneCookie(c) {
+    return Promise.resolve().then(function () {
+      var scheme = c.secure || c.name.indexOf("__Secure-") === 0 || c.name.indexOf("__Host-") === 0 ? "https" : "http";
+      var bare = normHost(c.domain);
+      var urlHost = bare.indexOf(":") !== -1 ? "[" + bare + "]" : bare;
+      var path = c.path && c.path.charAt(0) === "/" ? c.path : "/";
+      var details = { url: scheme + "://" + urlHost + path, name: c.name };
+      if (c.storeId) details.storeId = c.storeId;
+      if (c.partitionKey) details.partitionKey = c.partitionKey;
+      return call(function (cb) { return api.cookies.remove(details, cb); }).then(function (removed) {
+        return removed
+          ? { ok: true, cookie: c }
+          : { ok: false, cookie: c };
+      });
+    }).catch(function () {
+      return { ok: false, cookie: c };
+    });
+  }
+
   function cleanCookiesForHost(rawHost, protectedCookies) {
     var host = normHost(rawHost);
     return hasHostCookieAccess(host).then(function (granted) {
@@ -201,60 +323,98 @@
       return getAllForHost(host).then(function (all) {
         var exact = (all || []).filter(function (c) { return normHost(c.domain || "") === host; });
         var targets = exact.filter(function (c) { return !isProtected(c, protectedCookies); });
-        var chain = Promise.resolve({ deleted: 0, failed: 0 });
-        targets.forEach(function (c) {
-          chain = chain.then(function (n) {
-            var scheme = c.secure || c.name.indexOf("__Secure-") === 0 || c.name.indexOf("__Host-") === 0 ? "https" : "http";
-            var bare = normHost(c.domain);
-            var urlHost = bare.includes(":") ? "[" + bare + "]" : bare;
-            var url = scheme + "://" + urlHost + (c.path && c.path.charAt(0) === "/" ? c.path : "/");
-            var details = { url: url, name: c.name };
-            if (c.storeId) details.storeId = c.storeId;
-            if (c.partitionKey) details.partitionKey = c.partitionKey;
-            return call(function (cb) { return api.cookies.remove(details, cb); }).then(function (removed) {
-              return removed
-                ? { deleted: n.deleted + 1, failed: n.failed }
-                : { deleted: n.deleted, failed: n.failed + 1 };
-            }).catch(function () { return { deleted: n.deleted, failed: n.failed + 1 }; });
+        var skippedProtected = exact.length - targets.length;
+        if (!targets.length) {
+          return { deleted: 0, failed: 0, skippedProtected: skippedProtected, permissionNeeded: false };
+        }
+        // Overlap independent remove IPC round-trips with a bounded pool.
+        return mapLimit(targets, 8, removeOneCookie).then(function (outcomes) {
+          // One host-scoped verification read confirms removals. A survivor
+          // (for example a partitioned cookie the browser kept) is reported
+          // as failed instead of counting a fake success.
+          return getAllForHost(host).then(function (remaining) {
+            var survivors = {};
+            (remaining || []).forEach(function (c) { survivors[cookieKey(c)] = true; });
+            outcomes.forEach(function (o) {
+              if (o.ok && survivors[cookieKey(o.cookie)]) o.ok = false;
+            });
+          }).catch(function () { /* verification read failed: remove results stand */ }).then(function () {
+            var deleted = 0;
+            outcomes.forEach(function (o) { if (o.ok) deleted++; });
+            return {
+              deleted: deleted,
+              failed: outcomes.length - deleted,
+              skippedProtected: skippedProtected,
+              permissionNeeded: false,
+            };
           });
-        });
-        return chain.then(function (res) {
-          return {
-            deleted: res.deleted,
-            failed: res.failed,
-            skippedProtected: exact.length - targets.length,
-            permissionNeeded: false,
-          };
         });
       });
     });
   }
 
-  function recordAutoClean(summary) {
+  var historyCache = null;
+  var historyLoaded = false;
+
+  function loadBackgroundHistory() {
+    if (historyLoaded) return Promise.resolve(historyCache || []);
     return call(function (cb) { return api.storage.local.get(HISTORY_KEY, cb); }).then(function (data) {
       var history = (data && Array.isArray(data[HISTORY_KEY])) ? data[HISTORY_KEY] : [];
+      historyCache = history.slice(0, HISTORY_LIMIT);
+      historyLoaded = true;
+      return historyCache;
+    }).catch(function () {
+      historyCache = [];
+      historyLoaded = true;
+      return historyCache;
+    });
+  }
+
+  function recordAutoClean(summary) {
+    return loadBackgroundHistory().then(function (history) {
       var next = [summary].concat(history).slice(0, HISTORY_LIMIT);
+      historyCache = next;
+      historyLoaded = true;
       var obj = {};
       obj[HISTORY_KEY] = next;
       obj[LAST_CLEANUP_KEY] = summary;
-      return call(function (cb) { return api.storage.local.set(obj, cb); });
+      return call(function (cb) { return api.storage.local.set(obj, cb); }).catch(function () { /* best-effort */ });
     }).catch(function () { /* best-effort */ });
+  }
+
+  /* -------- event listeners (registered synchronously at top level) -------- */
+
+  if (api.storage && api.storage.onChanged && api.storage.onChanged.addListener) {
+    api.storage.onChanged.addListener(function (changes, areaName) {
+      if (areaName && areaName !== "local") return;
+      var change = changes && changes[SETTINGS_KEY];
+      if (!change) return;
+      onSettingsChanged(change.newValue || {});
+    });
   }
 
   if (api.tabs && api.tabs.onUpdated) {
     api.tabs.onUpdated.addListener(function (tabId, info, tab) {
-      if (info && info.url) rememberTabHost(tabId, info.url);
-      else if (tab && tab.url) rememberTabHost(tabId, tab.url);
+      var urlString = info && info.url ? info.url : (tab && tab.url);
+      if (!urlString) return;
+      return getSettings().then(function (settings) {
+        if (!hasAutoRules(settings)) return null;
+        return ensureHostsReady(settings).then(function () {
+          rememberTabHost(tabId, urlString);
+        });
+      }).catch(function () { /* never surface background errors */ });
     });
   }
+
   if (api.tabs && api.tabs.onRemoved) {
     api.tabs.onRemoved.addListener(function (tabId) {
-      var finish = function () {
-        var host = tabHosts[tabId];
-        delete tabHosts[tabId];
-        persistTabHosts();
-        if (!host) return;
-        getSettings().then(function (settings) {
+      return getSettings().then(function (settings) {
+        if (!hasAutoRules(settings)) return null;
+        return ensureHostsReady(settings).then(function () {
+          var host = tabHosts[tabId];
+          if (!host) return null;
+          delete tabHosts[tabId];
+          persistTabHosts();
           var rules = settings.autoCleanHosts || [];
           var rule = rules.filter(function (r) { return r && normHost(r.host || "") === host; })[0];
           if (!rule) return null;
@@ -275,15 +435,8 @@
             if (res.permissionNeeded) summary.permissionNeeded = true;
             return recordAutoClean(summary);
           });
-        }).catch(function () { /* never surface background errors to the user */ });
-      };
-      // Wait for the persisted-hosts load so a worker that woke up only
-      // to handle this very close still knows the host.
-      if (hostsLoad) hostsLoad.then(finish, finish);
-      else finish();
+        });
+      }).catch(function () { /* never surface background errors */ });
     });
   }
-
-  loadTabHosts();
-  seedTabHosts();
 })();

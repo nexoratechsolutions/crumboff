@@ -2,8 +2,8 @@
 
 CrumbOff is deliberately boring technology: vanilla ES modules, no
 framework, no bundler, no dependencies in the shipped code. Everything
-runs on demand when the popup opens; there is no background work in
-steady state.
+runs on demand when the popup opens; the background script is event-driven
+and does no work in steady state unless opt-in auto-clean is enabled.
 
 ## Layout
 
@@ -12,7 +12,8 @@ src/
   popup/        popup.html/css/js: the only UI surface in normal use
   options/      settings page (open_in_tab)
   background/   background.js: MV3 SW (Chrome) / event page (Firefox);
-                seeds default settings on install, nothing else
+                seeds defaults on install, opt-in lazy auto-clean on tab
+                close, refreshes cached settings via storage.onChanged
   core/
     cookies.js        list/delete cookies (cookies API), verify deletes
     page-storage.js   injected page functions + executeScript runner
@@ -40,15 +41,16 @@ tests/
    including parent-domain cookies the page sends; `{domain}` for domain
    mode), O(n) client-side scope filter + identity dedupe; missing host
    permission returns an explicit permission-needed state with zero
-   getAll calls. Page counts via one injected `pageInspectStorage` + one
-   async-counts call in the active tab.
+   getAll calls. Page counts via one injected combined call in the active tab
+   (legacy two-step fallback only for a malformed success).
 3. Host permission for the site/domain is optional per-site and requested
    synchronously from the user's click (gesture-safe; no awaited contains
    first). The optional grant is the site's root wildcard because Chrome
    filters cookies by cookie-host permission.
-4. Cleaning: cookies deleted one-by-one with post-delete verification;
-   page storage cleared by injected functions that can only touch the
-   tab's own origin (browser-enforced isolation).
+4. Cleaning: cookies deleted with bounded concurrency and verified by one
+   shared post-delete read per affected (domain, store), catching partitioned
+   survivors; page storage cleared by injected functions that can only touch
+   the tab's own origin (browser-enforced isolation).
 5. Results are structured per type (`ok|partial|error|unsupported`);
    the popup reports exactly that, and records non-sensitive metadata
    (time, scope label, statuses) as "last cleanup".
@@ -82,10 +84,16 @@ filter = 2.1 ms vs WASM 5.9 ms (encode+alloc+call+free).
 ## Performance invariants
 
 - No polling, intervals, alarms, or permanent content scripts.
-- Background exists only to seed defaults on install; MV3 will suspend it.
-- Popup startup = parse 8 small modules + 2 API round-trips (cookies,
+- Background is event-driven with no timers: no-rule wakes read settings at
+  most once (cold reads deduped) and skip all tab-host tracking. Settings are
+  cached per worker and refreshed by `storage.onChanged`; host tracking uses
+  `storage.session` only while auto-clean rules exist, coalesced and cleared
+  when rules are removed.
+- Popup startup = parse small modules + 2 API round-trips (cookies,
   page inspect). No network. No WASM load.
-- Package: ~78 KiB unpacked per browser, zero runtime dependencies.
+- Package: ~196 KiB unpacked per browser (200 KiB gate), zero runtime
+  dependencies. Settings/history caches are bounded per context (history max
+  50); disk writes skip unchanged settings values; history reads use the cache.
 
 ## Security invariants
 

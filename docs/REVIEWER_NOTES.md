@@ -51,7 +51,7 @@ locally and makes no network requests. To test it:
   experiment excluded from shipped builds (see `docs/BENCHMARKS.md`);
   the submitted packages are pure JavaScript.
 - Firefox: MV3, `browser_specific_settings.gecko.id` is
-  `crumboff@crumboff.dev`, `strict_min_version` 142.0,
+  `crumboff@nexoratech.solutions`, `strict_min_version` 142.0,
   `data_collection_permissions: ["none"]` — no data is collected or
   transmitted, ever.
 

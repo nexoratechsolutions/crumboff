@@ -8,9 +8,9 @@ this document is the ready-to-submit pack, not a claim of approval.
 
 | Store | Artifact | Notes |
 |---|---|---|
-| Chrome Web Store | `dist/crumboff-chrome.zip` (`npm run build`) | MV3; 78 KiB unpacked |
+| Chrome Web Store | `dist/crumboff-chrome.zip` (`npm run build`) | MV3; 195.5 KiB unpacked (200 KiB gate) |
 | Microsoft Edge Add-ons | same Chrome zip | Edge accepts Chromium MV3 packages |
-| Firefox AMO | `dist/crumboff-firefox.zip` | MV3 + `browser_specific_settings.gecko` (id `crumboff@crumboff.dev`, min FF 142) |
+| Firefox AMO | `dist/crumboff-firefox.zip` | MV3 + `browser_specific_settings.gecko` (id `crumboff@nexoratech.solutions`, min FF 142) |
 | Brave | Chrome zip via "load unpacked"/store as Chromium build | Brave inherits Chrome Web Store builds where enabled |
 
 Icons: 16/32/48/128 PNG in `src/assets/` (transparent glyphs rendered by

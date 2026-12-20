@@ -1,135 +1,89 @@
 # Test results
 
-Last full run: 2026-12-16 (bugfix pass). Reproduce
-with the commands in [docs/TESTING.md](docs/TESTING.md).
+Last performance-first run: 2026-12-20. Reproduce with the commands in
+[docs/TESTING.md](docs/TESTING.md).
 
-## Node unit + integration: 47/47 PASS
+## Gates (`npm run build && npm run verify`): PASS
 
-`tests/unit/` (domain logic, scope patterns incl. port-dropping,
-protected-cookie matching, IPv6 hosts, shared-hosting suffixes, page
-functions incl. blocked-IndexedDB timeout, combined inspect, and
-mid-iteration Local Storage mutation) + `tests/integration/` (cleaner
-vs fake WebExtension API: origin/domain isolation, permission denial
-without fake success, partitioned cookies, selective cleaning,
-protected-cookie skipping, bounded metadata-only history, background
-auto-clean handler via vm-context stub incl. worker-restart
-persistence, batch-delete store/partition identity, null-remove
-handling, concurrent settings saves).
+- Build: dist/chrome 195.5 KiB, dist/firefox 195.7 KiB (200 KiB budget each);
+  zips built.
+- Lint/security scan: 11 files OK, no forbidden patterns.
+- Manifest validation: Chrome and Firefox valid.
+- Node unit + integration: **70 pass, 0 fail, 1 skipped**
+  (71 tests; skipped test is optional WASM module not built).
+  Coverage includes domain/scope logic, page functions, cleaner integration,
+  background auto-clean (lazy no-rule wake, settings `onChanged` seeding and
+  clearing, restart persistence, bounded concurrency + survivor verification),
+  cookie shared verification, small-list verification reads, `name` Copy
+  query, no-op settings writes, history cache reads, fail-fast page inspect,
+  bounded Cache Storage concurrency, blocked IndexedDB timeout/deadline.
 
-Bugfix pass (2026-12-16), each item reproduced before fixing:
-settings lost-update race and cache mutation leak; batch cookie
-verification conflating same-name cookies across stores/partitions;
-deleteCookie reporting success on a null remove when verification
-also failed; page inspect failing wholesale when the page mutates
-Local Storage mid-iteration; IPv6 scope/remove-URL handling;
-shared-hosting registrable-domain suggestion (github.io class);
-background tab-host map lost on service-worker restart; popup modal
-Escape leaking its promise; cookie selections lost on search
-re-render; overlapping actions during post-clean refresh; WASM
-bridge dealloc size mismatch on output-buffer retry; Rust/JS mirror
-divergence (co.il).
+## Simulated performance benchmark (`npm run perf`)
 
-Polish/perf pass (2026-12-16): compact single-line popup rows and
-tighter spacing (main view fits the 600px desktop popup height);
-counts-only page inspection reads zero Local Storage values
-(spy-tested), async counts and IndexedDB/cache/service-worker
-clears run concurrently, cookie deletes use a bounded concurrency
-pool, cleaner overlaps cookie and page operations, popup startup
-reads settings and the active tab in parallel. Real-Chromium
-cleanSite measured 16-18 ms across runs after the change.
+Each section runs in a fresh Node process against the fake WebExtension API
+with exact call counts. Key after results (baseline in docs/BENCHMARKS.md):
 
-Light-buttons/hardening pass (same day): ghost-style buttons
-(bordered pills removed; only the primary Clean/Grant buttons are
-filled), slim accent-edge row selection, borderless badges, thin
-scrollbars; per-job error guards in the concurrent cleaner so one
-throwing subsystem cannot reject the whole clean; malformed cookie
-fields can no longer throw; cookie identity/search strings cached
-per load instead of rebuilt per keystroke; background tab seeding
-gated on auto-clean rules existing.
+- delete 10 cookies: 1 verification getAll (was 10); total cookie calls 11
+  (was 20); simulated wall 3.5 to 4.4 ms.
+- delete 200 cookies: 1 verification getAll + 200 removes; unchanged call count.
+- cleanSite all six types: getAll 3 (was 10), remove 9, executeScript 5,
+  storageGet 1, storageSet 1; simulated wall noisy (14.5 to 19.7 ms vs 11.19
+  baseline; no speed claim).
+- repeated cleanSite 20x: storageGet 1 (was 21); set 20; 40 getAll; 20 removes.
+- settings saves: unchanged 20 -> 0 writes; changed 20 -> 20 writes; reads 1.
+- background no rules: localGet 1 (was 2), sessionGet 0 (was 1), sessionSet 0
+  (was 11), localSet 0, tabsQuery 0, cookie calls 0.
+- background auto-clean 50 cookies: 16.5 to 18.8 ms (was 76.0 ms), getAll 2
+  (added post-remove verification), remove 50, sessionSet 2.
+- history 200 records: stored length 50, storageGet 1 (was 201), storageSet 200.
+- Memory: Node heap delta for 200 history records 45.8 KiB vs 25.8 KiB
+  baseline (bounded 50-entry history cache); history length capped at 50 after
+  10,000 synthetic calls. Not a real-browser memory measurement.
 
-## Rust: 6/6 PASS, clippy clean, fmt clean
+## UI preview / responsive checks (headless Chrome, preview mock)
 
-WASM release build OK (33.9 KiB, excluded from shipped builds by
-default; JS measured faster, see BENCHMARKS.md).
+- Preview smoke: **30/30 PASS** (main, cookies, local storage, permissions,
+  restricted/empty/blocked states, settings).
+- Feature checks: **25/25 PASS** (copy cookie full value, copy local key,
+  export dialog, ZIP downloads, permissions, subset export, options controls,
+  quick preset).
+- Responsive checks: **23/23 PASS** at 320, 360 and 390 px (no horizontal
+  overflow, 40px+ coarse targets, export modal fits).
 
-## Chromium E2E (Playwright Chromium): 19/19 PASS
+## Real Chromium E2E (`npm run test:e2e`): ALL PASS
 
-Real built extension on seeded origins: all six storage types clean
-with `ok` statuses, re-inspection empty, HttpOnly Secure cookies
-removed, other origin preserved, selective clean, blocked IndexedDB
-errors in about 3 s then clears, origin vs domain modes, HTTPS origin,
-popup loads error-free (31 ms). Also re-run against the exact release
-zip artifact (unzipped): PASS.
+- `tests/e2e/run.mjs`: 19/19 checks; cleanSite all six types verified empty by
+  re-inspection; second origin intact; Secure/HttpOnly cookie removed; blocked
+  IndexedDB reports error at ~3 s then clears after release; popup loads with
+  no JS errors. cleanSite duration 25 ms (wall 51 ms incl. setup); popup ready
+  61 ms in this run (cold/busy host; earlier runs 31 to 40 ms).
+- `tests/e2e/popup-interactions.mjs`: ALL PASS (selection survives search,
+  selected delete exact, Escape/backdrop cancel, confirmed clean empties
+  origin and cookies, no page errors).
 
-Popup interactions (`tests/e2e/popup-interactions.mjs`, real
-Chromium): cookie selection survives search typing/clearing, selected
-cookie deletion is exact, Escape and backdrop click cancel the
-confirmation modal without deleting, and a subsequent confirmed clean
-still empties the origin; no page errors. PASS (2026-12-16).
+## Real Firefox 162.0.1 desktop E2E (`npm run test:e2e:firefox`): ALL PASS
 
-## Microsoft Edge 159.0.4402.55: E2E ALL PASS
+- Test-copy extension installs with id `crumboff@nexoratech.solutions`.
+- Real popup page renders CrumbOff.
+- Production `cleanSite` returns `ok` for all six storage types; real page
+  re-inspection shows cookies, Local/Session Storage, IndexedDB, Cache Storage
+  and service workers all removed; second origin (`localhost`) cookie was
+  seeded and isolated.
+- Real background auto-clean: rule enabled in `storage.local` while a seeded
+  tab was open, tab closed, 2 exact-host cookies removed, history entry
+  `statuses.cookies = "ok"`, `automatic: true`, duration 19 ms.
+- Harness limitation: test copy pre-grants `host_permissions` (never shipped);
+  permission prompt itself is not automated.
 
-Same runner with `CRUMBOFF_BROWSER_BIN=/usr/bin/microsoft-edge`.
-Edge honors `--load-extension`; popup ready 39 ms.
+## Browser availability and limits
 
-## Brave 159.1.101.63: E2E ALL PASS
-
-Same runner with `CRUMBOFF_BROWSER_BIN=/usr/bin/brave-browser`.
-Popup ready 36 ms.
-
-## Google Chrome 159.0.8154.58 (branded): GUI verification PASS
-
-Branded Chrome no longer honors `--load-extension` (removed upstream
-for security), so verification used the real Developer Mode UI under
-Xvfb (`tests/e2e/branded-gui2.mjs`): toggled Developer mode, loaded
-unpacked build through the GTK file chooser, opened the real toolbar
-popup, granted the per-site permission through Chrome's real prompt,
-and verified live: counts read correctly (3 cookies after grant),
-preset selection works, Local Storage row clear emptied storage
-(selective), full clean emptied all six types with the success toast,
-and opt-in auto-clean removed cookies when the tab closed. Screenshots
-in `tests/e2e/screenshots/chrome-*.png`.
-
-Defects found and fixed during this verification:
-
-1. Port-bearing permission patterns (`http://host:port/*`) silently
-   exposed zero cookies in branded Chrome while appearing granted.
-   Fixed with portless host patterns (`buildScopePattern`), unit tests.
-2. Row Clear buttons stayed disabled after initial load (rendered
-   during busy state). Fixed by re-rendering when busy clears.
-3. Release zips retained stale entries (in-place zip updates).
-   Build now deletes archives first; zips verified at 24 files.
-
-## Firefox 162.0.1 (real binary): install + rendering verified
-
-- Temporary install via Selenium/Marionette: OK (id
-  `crumboff@crumboff.dev`); background seeding runs.
-- Extensions panel lists CrumbOff with its icon
-  (`tests/e2e/screenshots/firefox-ext-menu.png`).
-- Popup page executes in Firefox: opened as a tab via the address bar,
-  it renders brand and the correct cannot-clean state for its own tab
-  (`tests/e2e/screenshots/firefox-probe2-after-type.png`).
-- Mozilla `web-ext lint` on the Firefox build: 0 errors, 0 warnings,
-  0 notices (including `gecko_android` declaration).
-- NOT verified by automation: toolbar click-through cleaning in
-  Firefox. Marionette in FF162 refuses script execution in privileged
-  (extension) pages, and synthetic X11 clicks on the extensions panel
-  proved unreliable in this environment. The identical modules are
-  verified end-to-end in four Chromium-family browsers; residual risk
-  is concentrated in Firefox-specific API surface (scripting `func`),
-  mitigated by feature detection and honest unsupported states.
-
-## Firefox for Android
-
-Manifest declares `gecko_android` (128+); popup/options use responsive
-layouts and coarse-pointer targets (mobile screenshots:
-`tests/e2e/screenshots/mobile-*.png`, Chromium device viewport).
-No Android device/emulator run yet: supported by design, not verified.
-
-## Gates
-
-`npm run verify` PASS (lint + security scan + manifest validation +
-47/47 Node tests; earlier passes were 30, 35 (performance pass),
-43 (bugfix pass), 45 (polish pass)). Clean-checkout clone: build + tests pass (WASM
-bridge test skips by design when the optional binary is absent, full
-pass after `scripts/build-wasm.sh`).
+- Google Chrome 159 branded, Microsoft Edge 159, Brave 159 were verified in
+  the earlier 2026-12-16 pass (see docs/BROWSER_COMPATIBILITY.md); not rerun
+  this pass. Opera not installed/tested.
+- Firefox for Android: **not device/emulator tested**. Supported by design
+  (manifest `gecko_android` 142+, responsive/coarse-pointer checks in headless
+  Chromium only). Do not claim device-verified Android support.
+- Rust/WASM suite: 6/6 pass was recorded on 2026-12-16; not rerun in this
+  pass (WASM remains opt-in, not shipped).
+- Real idle/peak RAM, idle CPU, real disk bytes and long-session leak testing
+  were not measured in this environment.

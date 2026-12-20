@@ -171,9 +171,19 @@ function pageClearCacheStorage() {
     try {
       if (typeof caches === "undefined") return { ok: false, deleted: 0, failed: 0, unsupported: true };
       var keys = await caches.keys();
-      var outcomes = await Promise.all(keys.map(async function (name) {
-        try { return !!(await caches.delete(name)); } catch (e) { return false; }
-      }));
+      // Bounded concurrency: many caches cannot flood the browser with
+      // delete operations at once.
+      var outcomes = new Array(keys.length);
+      var next = 0;
+      async function worker() {
+        while (next < keys.length) {
+          var i = next++;
+          try { outcomes[i] = !!(await caches.delete(keys[i])); } catch (e) { outcomes[i] = false; }
+        }
+      }
+      var workers = [];
+      for (var w = 0; w < Math.min(8, keys.length); w++) workers.push(worker());
+      await Promise.all(workers);
       for (var i = 0; i < outcomes.length; i++) {
         if (outcomes[i]) deleted++; else failed++;
       }
@@ -191,9 +201,17 @@ function pageUnregisterServiceWorkers() {
         return { ok: false, unregistered: 0, failed: 0, unsupported: true };
       }
       var regs = await navigator.serviceWorker.getRegistrations();
-      var outcomes = await Promise.all(regs.map(async function (reg) {
-        try { return !!(await reg.unregister()); } catch (e) { return false; }
-      }));
+      var outcomes = new Array(regs.length);
+      var next = 0;
+      async function worker() {
+        while (next < regs.length) {
+          var i = next++;
+          try { outcomes[i] = !!(await regs[i].unregister()); } catch (e) { outcomes[i] = false; }
+        }
+      }
+      var workers = [];
+      for (var w = 0; w < Math.min(8, regs.length); w++) workers.push(worker());
+      await Promise.all(workers);
       for (var i = 0; i < outcomes.length; i++) {
         if (outcomes[i]) unregistered++; else failed++;
       }
@@ -276,6 +294,111 @@ function pageInspectCombined(options) {
   })();
 }
 
+/* ---- Export and copy helpers (also injected, self-contained) ---- */
+
+function pageReadLocalKey(key) {
+  try {
+    var v = localStorage.getItem(key);
+    return { ok: true, existed: v !== null, value: v === null ? "" : String(v) };
+  } catch (e) { return { ok: false, existed: false, error: String(e && e.message || e) }; }
+}
+
+function pageExportLocalStorage() {
+  try {
+    var entries = [];
+    var bytes = 0;
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k === null) continue;
+      var v = localStorage.getItem(k);
+      var vs = v === null ? "" : String(v);
+      var size = (k.length + vs.length) * 2;
+      bytes += size;
+      entries.push({ key: k, value: vs, bytes: size });
+    }
+    entries.sort(function (a, b) { return b.bytes - a.bytes || a.key.localeCompare(b.key); });
+    return { ok: true, entries: entries, totalBytes: bytes };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+}
+
+function pageExportSessionStorage() {
+  try {
+    var entries = [];
+    var bytes = 0;
+    for (var i = 0; i < sessionStorage.length; i++) {
+      var k = sessionStorage.key(i);
+      if (k === null) continue;
+      var v = sessionStorage.getItem(k);
+      var vs = v === null ? "" : String(v);
+      var size = (k.length + vs.length) * 2;
+      bytes += size;
+      entries.push({ key: k, value: vs, bytes: size });
+    }
+    entries.sort(function (a, b) { return b.bytes - a.bytes || a.key.localeCompare(b.key); });
+    return { ok: true, entries: entries, totalBytes: bytes };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+}
+
+function pageExportIndexedDB() {
+  return (async function () {
+    try {
+      if (typeof indexedDB === "undefined" || !indexedDB.databases) {
+        return { ok: false, unsupported: true, error: "IndexedDB listing is not available in this browser." };
+      }
+      var dbs = await indexedDB.databases();
+      var out = [];
+      for (var i = 0; i < dbs.length; i++) {
+        var d = dbs[i] || {};
+        out.push({ name: d.name || "", version: typeof d.version === "number" ? d.version : null });
+      }
+      return { ok: true, databases: out };
+    } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  })();
+}
+
+function pageExportCacheStorage() {
+  return (async function () {
+    try {
+      if (typeof caches === "undefined") return { ok: false, unsupported: true, error: "Cache Storage is not available in this browser." };
+      var names = await caches.keys();
+      var out = [];
+      for (var i = 0; i < names.length; i++) {
+        var name = names[i];
+        var urls = [];
+        try {
+          var cache = await caches.open(name);
+          var reqs = await cache.keys();
+          for (var j = 0; j < reqs.length; j++) {
+            if (reqs[j] && reqs[j].url) urls.push(reqs[j].url);
+          }
+        } catch (e) { /* keep the cache name even if opening it failed */ }
+        out.push({ name: name, urls: urls });
+      }
+      return { ok: true, caches: out };
+    } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  })();
+}
+
+function pageExportServiceWorkers() {
+  return (async function () {
+    try {
+      if (!navigator.serviceWorker || !navigator.serviceWorker.getRegistrations) {
+        return { ok: false, unsupported: true, error: "Service workers are not available in this browser." };
+      }
+      var regs = await navigator.serviceWorker.getRegistrations();
+      function info(w) {
+        return w ? { scriptURL: w.scriptURL || "", state: w.state || "" } : null;
+      }
+      var out = [];
+      for (var i = 0; i < regs.length; i++) {
+        var r = regs[i] || {};
+        out.push({ scope: r.scope || "", active: info(r.active), installing: info(r.installing), waiting: info(r.waiting) });
+      }
+      return { ok: true, registrations: out };
+    } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  })();
+}
+
 /* ---- Extension-side runner ---- */
 
 export const PAGE_TYPES = ["localStorage", "sessionStorage", "indexedDB", "cacheStorage", "serviceWorkers"];
@@ -305,26 +428,46 @@ function withTimeout(promise, ms, message) {
  * (values truncated page-side). Never throws; returns structured status.
  */
 export async function inspectPageStorage(tabId, { includeKeys = false } = {}) {
+  let combined;
   try {
-    // Single combined injection, time-boxed; falls back to the two-step
-    // path if the combined result is malformed on an older engine.
-    const combined = await withTimeout(
+    // Single combined injection, time-boxed. An explicit injection error
+    // (unsupported page, missing permission, closed tab) fails fast: the
+    // legacy fallback would fail the same way and only add extra IPC calls.
+    combined = await withTimeout(
       run(tabId, pageInspectCombined, [{ includeKeys }]),
       10000, "Inspecting this page timed out.",
-    ).catch(() => null);
-    if (combined && combined.counts && combined.supported) {
-      return {
-        ok: true,
-        supported: combined.supported,
-        counts: combined.counts,
-        localEntries: combined.localEntries ?? null,
-        localBytesApprox: combined.localBytesApprox || 0,
-        origin: combined.origin,
-      };
-    }
-    const countsInspect = await run(tabId, pageInspectStorage, [{ includeKeys }]);
+    );
+  } catch (e) {
+    return {
+      ok: false,
+      message: e?.message || "Could not inspect this page.",
+      unsupported: isUnsupportedPageError(e),
+    };
+  }
+  if (combined && combined.counts && combined.supported) {
+    return {
+      ok: true,
+      supported: combined.supported,
+      counts: combined.counts,
+      localEntries: combined.localEntries ?? null,
+      localBytesApprox: combined.localBytesApprox || 0,
+      origin: combined.origin,
+    };
+  }
+  // Only a malformed success (older engine) uses the two-step path. Both
+  // fallback calls are time-boxed so a slow page cannot hang the popup.
+  try {
+    const countsInspect = await withTimeout(
+      run(tabId, pageInspectStorage, [{ includeKeys }]),
+      10000, "Inspecting this page timed out.",
+    );
     let asyncCounts = { indexedDB: null, cacheStorage: null, serviceWorkers: null };
-    try { asyncCounts = await run(tabId, pageInspectAsyncCounts); } catch { /* keep nulls */ }
+    try {
+      asyncCounts = await withTimeout(
+        run(tabId, pageInspectAsyncCounts),
+        10000, "Inspecting this page timed out.",
+      );
+    } catch { /* keep nulls */ }
     return {
       ok: true,
       supported: countsInspect.supported,
@@ -380,4 +523,41 @@ export async function deleteLocalStorageKey(tabId, key) {
   }
 }
 
-export { pageInspectStorage, pageInspectAsyncCounts, pageInspectCombined, pageClearLocalStorage, pageClearSessionStorage, pageDeleteLocalKey, pageClearIndexedDB, pageClearCacheStorage, pageUnregisterServiceWorkers };
+const EXPORT_FUNCS = {
+  localStorage: pageExportLocalStorage,
+  sessionStorage: pageExportSessionStorage,
+  indexedDB: pageExportIndexedDB,
+  cacheStorage: pageExportCacheStorage,
+  serviceWorkers: pageExportServiceWorkers,
+};
+
+export const EXPORT_PAGE_TYPES = ["localStorage", "sessionStorage", "indexedDB", "cacheStorage", "serviceWorkers"];
+
+/** Read one full Local Storage value (used by Copy when the list value was shortened). */
+export async function readLocalStorageValue(tabId, key) {
+  try {
+    const r = await withTimeout(run(tabId, pageReadLocalKey, [key]), 10000,
+      "Reading that key timed out. The page may be busy.");
+    if (r && r.ok) return { ok: true, existed: !!r.existed, value: typeof r.value === "string" ? r.value : "" };
+    return { ok: false, message: r?.error || "The page could not read that key." };
+  } catch {
+    return { ok: false, message: "Could not read that key. The page may be unavailable." };
+  }
+}
+
+/** Read one exportable page-storage type. Never throws; returns {ok, data|message}. */
+export async function exportPageStorageType(tabId, type) {
+  const func = EXPORT_FUNCS[type];
+  if (!func) return { ok: false, message: `Unknown data type: ${type}` };
+  try {
+    const r = await withTimeout(run(tabId, func), 15000,
+      "Reading page data timed out. Reload the page and try again.");
+    if (r && r.unsupported) return { ok: false, message: "This browser does not allow CrumbOff to read that data here." };
+    if (r && r.ok === false) return { ok: false, message: r.error || "The page could not read that data." };
+    return { ok: true, data: r };
+  } catch (e) {
+    return { ok: false, message: e?.message || "Page script could not run." };
+  }
+}
+
+export { pageInspectStorage, pageInspectAsyncCounts, pageInspectCombined, pageClearLocalStorage, pageClearSessionStorage, pageDeleteLocalKey, pageClearIndexedDB, pageClearCacheStorage, pageUnregisterServiceWorkers, pageReadLocalKey, pageExportLocalStorage, pageExportSessionStorage, pageExportIndexedDB, pageExportCacheStorage, pageExportServiceWorkers };
