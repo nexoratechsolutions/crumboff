@@ -8,8 +8,10 @@ export const HISTORY_LIMIT = 50;
 
 export const DEFAULT_SETTINGS = Object.freeze({
   defaultScope: "origin",        // "origin" | "domain"
+  presetOnOpen: "all",           // "all" | "quick" | "cookies" | "none"
   confirmBeforeClean: true,      // confirm destructive actions
   showCookieValues: false,       // cookie values masked unless user opts in
+  exportIncludeCookieValues: false, // default for the export dialog checkbox
   accent: "amber",               // UI accent
   protectedCookies: [],          // [{name, domain}] never bulk-deleted
   autoCleanHosts: [],            // [{host}] clean cookies when a tab on this host closes
@@ -66,9 +68,30 @@ function enqueueWrite(task) {
   return run;
 }
 
+function sameSettingValue(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameSettingValue(a[i], b[i])) return false;
+    return true;
+  }
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    const ka = Object.keys(a);
+    const kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    for (const k of ka) if (!sameSettingValue(a[k], b[k])) return false;
+    return true;
+  }
+  return false;
+}
+
 export async function saveSettings(patch) {
   return enqueueWrite(async () => {
-    const next = cloneSettings({ ...(await loadSettings()), ...patch });
+    const current = await loadSettings();
+    const next = cloneSettings({ ...current, ...patch });
+    // Avoid a disk write when the patch changes nothing (for example a
+    // toggle re-selected to its current value or duplicate array entry).
+    if (sameSettingValue(current, next)) return cloneSettings(current);
     const stored = cloneSettings(next);
     settingsCache = cloneSettings(next);
     try { await B.storageSet({ [SETTINGS_KEY]: stored }); }
@@ -83,6 +106,9 @@ export async function saveSettings(patch) {
  */
 let lastCleanupCache;
 let lastCleanupLoaded = false;
+let historyCache = null;
+let historyLoaded = false;
+let historyLoadPromise = null;
 
 function clonePlain(v) {
   try { return JSON.parse(JSON.stringify(v)); } catch { return v; }
@@ -95,6 +121,10 @@ export async function recordCleanup(summary) {
     const next = [clean, ...history].slice(0, HISTORY_LIMIT);
     lastCleanupCache = clean;
     lastCleanupLoaded = true;
+    // Keep this context's history cache in sync: repeated cleanups avoid
+    // another storage read for every record.
+    historyCache = next;
+    historyLoaded = true;
     try {
       await B.storageSet({ [LAST_CLEANUP_KEY]: clean, [HISTORY_KEY]: next });
     } catch {
@@ -122,17 +152,33 @@ export async function loadLastCleanup() {
 }
 
 export async function loadHistory() {
-  try {
-    const data = await B.storageGet([HISTORY_KEY]);
-    const h = data[HISTORY_KEY] ?? memoryStore.get(HISTORY_KEY) ?? [];
-    return Array.isArray(h) ? clonePlain(h.slice(0, HISTORY_LIMIT)) : [];
-  } catch { return clonePlain(memoryStore.get(HISTORY_KEY) ?? []); }
+  if (historyLoaded) return clonePlain(historyCache ?? []);
+  // Dedupe concurrent cold loads into one storage read.
+  if (!historyLoadPromise) {
+    historyLoadPromise = (async () => {
+      try {
+        const data = await B.storageGet([HISTORY_KEY]);
+        const h = data[HISTORY_KEY] ?? memoryStore.get(HISTORY_KEY) ?? [];
+        historyCache = Array.isArray(h) ? h.slice(0, HISTORY_LIMIT) : [];
+      } catch {
+        const h = memoryStore.get(HISTORY_KEY) ?? [];
+        historyCache = Array.isArray(h) ? h.slice(0, HISTORY_LIMIT) : [];
+      } finally {
+        historyLoaded = true;
+        historyLoadPromise = null;
+      }
+    })();
+  }
+  await historyLoadPromise;
+  return clonePlain(historyCache ?? []);
 }
 
 export async function clearHistory() {
   return enqueueWrite(async () => {
     lastCleanupCache = null;
     lastCleanupLoaded = true;
+    historyCache = [];
+    historyLoaded = true;
     try { await B.storageSet({ [HISTORY_KEY]: [], [LAST_CLEANUP_KEY]: null }); }
     catch { memoryStore.set(HISTORY_KEY, []); memoryStore.set(LAST_CLEANUP_KEY, null); }
   });

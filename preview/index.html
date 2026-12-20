@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrumbOff · UI preview</title>
+  <link rel="stylesheet" href="/preview/preview.css">
+</head>
+<body>
+  <header class="preview-head">
+    <div class="preview-brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="30" cy="34" r="21" fill="#E79B35"/><circle cx="48" cy="19" r="11" fill="#141210"/><circle cx="23" cy="30" r="3.2" fill="#2A2118"/><circle cx="36" cy="41" r="2.7" fill="#2A2118"/><circle cx="25" cy="44" r="2.2" fill="#2A2118"/><circle cx="54" cy="31" r="2.6" fill="#E79B35"/><circle cx="58" cy="24" r="1.7" fill="#E79B35"/><path d="M52 8l1.8 4.7L58.5 14.5l-4.7 1.8L52 21l-1.8-4.7-4.7-1.8 4.7-1.8L52 8z" fill="#D9B64A"/></svg>
+      </span>
+      <div>
+        <h1>CrumbOff UI preview</h1>
+        <p>Live popup and settings pages, running the real <code>src/</code> files with mock browser data.</p>
+      </div>
+    </div>
+    <span class="preview-badge">Dev only · not shipped</span>
+  </header>
+
+  <div class="preview-layout">
+    <aside class="controls" aria-label="Preview controls">
+      <section class="control-group">
+        <h2>Popup states</h2>
+        <div id="scenarioList" class="scenario-list"></div>
+      </section>
+
+      <section class="control-group">
+        <h2>Popup width</h2>
+        <div class="segmented" role="group" aria-label="Popup width">
+          <button type="button" class="seg-btn active" data-width="384" aria-pressed="true">Chrome 384px</button>
+          <button type="button" class="seg-btn" data-width="390" aria-pressed="false">Phone 390px</button>
+          <button type="button" class="seg-btn" data-width="360" aria-pressed="false">Phone 360px</button>
+          <button type="button" class="seg-btn" data-width="320" aria-pressed="false">Small 320px</button>
+        </div>
+        <p class="control-note">Popup pages use fixed widths and auto height (max 800×600 in Chrome and Firefox).</p>
+      </section>
+
+      <section class="control-group">
+        <h2>Open directly</h2>
+        <div class="direct-links">
+          <a id="openPopup" href="/src/popup/popup.html?scenario=main" target="_blank" rel="noopener">Popup page ↗</a>
+          <a id="openOptions" href="/src/options/options.html" target="_blank" rel="noopener">Settings page ↗</a>
+        </div>
+      </section>
+
+      <p class="control-foot">Changes are mock only. Destructive actions in the preview never touch real browser data.</p>
+    </aside>
+
+    <main class="stage">
+      <div class="stage-bar">
+        <div class="stage-title">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="stageLabel">Popup · Main view</span>
+        </div>
+        <div class="stage-stats">
+          <span id="frameSize" class="frame-size" aria-live="polite"></span>
+          <span id="limitFlag" class="limit-flag" hidden>Over 600px max</span>
+          <a id="stageOpen" class="stage-open" target="_blank" rel="noopener">Open ↗</a>
+        </div>
+      </div>
+      <div class="stage-canvas">
+        <div id="frameShell" class="frame-shell">
+          <iframe id="previewFrame" title="CrumbOff popup preview" src="/src/popup/popup.html?scenario=main"></iframe>
+        </div>
+      </div>
+      <p class="stage-hint">Click inside the preview to test search, selection, Keep, Clear and Settings. The frame grows to show the full rendered height.</p>
+    </main>
+  </div>
+
+  <script type="module" src="/preview/preview.js"></script>
+</body>
+</html>

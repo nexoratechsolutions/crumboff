@@ -10,22 +10,24 @@
   <header class="topbar">
     <div class="brand">
       <span class="logo" aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="30" cy="34" r="21" fill="#E79B35"/><circle cx="48" cy="19" r="11" fill="#141210"/><circle cx="23" cy="30" r="3.2" fill="#2A2118"/><circle cx="36" cy="41" r="2.7" fill="#2A2118"/><circle cx="25" cy="44" r="2.2" fill="#2A2118"/><circle cx="54" cy="31" r="2.6" fill="#E79B35"/><circle cx="58" cy="24" r="1.7" fill="#E79B35"/><path d="M52 8l1.8 4.7L58.5 14.5l-4.7 1.8L52 21l-1.8-4.7-4.7-1.8 4.7-1.8L52 8z" fill="#D9B64A"/></svg>
+        <svg width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="30" cy="34" r="21" fill="#E79B35"/><circle cx="48" cy="19" r="11" fill="#141210"/><circle cx="23" cy="30" r="3.2" fill="#2A2118"/><circle cx="36" cy="41" r="2.7" fill="#2A2118"/><circle cx="25" cy="44" r="2.2" fill="#2A2118"/><circle cx="54" cy="31" r="2.6" fill="#E79B35"/><circle cx="58" cy="24" r="1.7" fill="#E79B35"/><path d="M52 8l1.8 4.7L58.5 14.5l-4.7 1.8L52 21l-1.8-4.7-4.7-1.8 4.7-1.8L52 8z" fill="#D9B64A"/></svg>
       </span>
-      <div class="brand-text">
-        <span class="brand-name">CrumbOff</span>
-        <span class="brand-tag">Leave no crumbs.</span>
-      </div>
+      <span class="brand-name">CrumbOff</span>
     </div>
-    <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Open settings">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h0a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h0a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v0a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
-    </button>
+    <div class="topbar-actions">
+      <button id="exportBtn" class="icon-btn" title="Export site data as ZIP" aria-label="Export site data as ZIP" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/></svg>
+      </button>
+      <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Open settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h0a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h0a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v0a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
   </header>
 
   <!-- MAIN VIEW -->
-  <main id="mainView">
+  <main id="mainView" class="view">
     <section id="siteCard" class="site-card" hidden>
-      <img id="siteFavicon" class="favicon" alt="" width="20" height="20" hidden>
+      <img id="siteFavicon" class="favicon" alt="" width="24" height="24" hidden>
       <span id="siteAvatar" class="avatar" aria-hidden="true">?</span>
       <div class="site-meta">
         <div id="siteHost" class="site-host">-</div>
@@ -40,7 +42,7 @@
     </div>
 
     <div id="permBanner" class="perm-banner" hidden>
-      <p>CrumbOff needs permission to access cookies for this site. Nothing is sent anywhere: access stays on this device.</p>
+      <p>CrumbOff needs permission to read cookies for this site. Access stays on this device.</p>
       <button id="grantBtn" class="btn btn-small btn-primary">Grant access</button>
     </div>
 
@@ -51,62 +53,73 @@
       </div>
       <div id="domainRow" class="domain-row" hidden>
         <label for="domainInput">Domain</label>
-        <input id="domainInput" type="text" spellcheck="false" autocomplete="off">
-        <p class="hint">Cookies only: entire domain and subdomains. Page storage stays on this origin.</p>
+        <input id="domainInput" type="text" spellcheck="false" autocomplete="off" title="Cookies only: entire domain and subdomains. Page storage stays on this origin.">
       </div>
     </section>
 
     <section id="rowsSection" hidden>
       <ul id="storageRows" class="rows"></ul>
-      <p id="rowsNote" class="hint"></p>
-      <div class="presets" role="group" aria-label="Cleanup presets">
-        <button class="btn btn-small preset-btn" data-preset="cookies" title="Select cookies only">Cookies only</button>
-        <button class="btn btn-small preset-btn" data-preset="quick" title="Select cookies + Local Storage">Quick clean</button>
-        <button class="btn btn-small preset-btn" data-preset="all" title="Select all six storage types">Everything</button>
+      <p id="rowsNote" class="hint rows-note"></p>
+      <div class="preset-row">
+        <span class="preset-label">Preset</span>
+        <div class="presets" role="group" aria-label="Cleanup presets">
+          <button class="preset-btn" data-preset="cookies" title="Select cookies only">Cookies only</button>
+          <button class="preset-btn" data-preset="quick" title="Select cookies + Local Storage">Quick</button>
+          <button class="preset-btn" data-preset="all" title="Select all six storage types">Everything</button>
+        </div>
       </div>
       <label class="auto-row">
         <input type="checkbox" id="autoCleanToggle">
-        <span>Clean cookies when a tab on this site closes <em>(optional, asks permission first)</em></span>
+        <span class="auto-label">Auto-clean cookies on tab close</span>
+        <span class="auto-tag" title="Optional. Asks permission first. Cookies only; protected cookies are kept.">optional</span>
       </label>
     </section>
 
-    <button id="cleanBtn" class="btn btn-primary btn-big" hidden>Clean this site</button>
+    <button id="cleanBtn" class="btn btn-primary btn-clean" hidden>Clean this site</button>
 
-    <footer class="main-footer">
-      <span id="lastCleanup">No cleanup yet this session.</span>
-      <button id="openSettingsLink" class="link-btn">Settings</button>
+    <footer id="mainFooter" class="main-footer" hidden>
+      <span id="lastCleanup"></span>
     </footer>
   </main>
 
   <!-- COOKIES VIEW -->
-  <main id="cookiesView" hidden>
+  <main id="cookiesView" class="view" hidden>
     <div class="view-head">
-      <button class="link-btn back-btn" data-back>← Back</button>
+      <button class="back-btn" data-back aria-label="Back to site overview">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        Back
+      </button>
       <h2>Cookies</h2>
       <span id="cookieCountLabel" class="view-count"></span>
     </div>
-    <p id="cookiesScopeLabel" class="hint"></p>
-    <input id="cookieSearch" class="search-input" type="search" placeholder="Search by name or domain" aria-label="Search cookies">
+    <p id="cookiesScopeLabel" class="scope-line"></p>
+    <div class="search-wrap">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <input id="cookieSearch" class="search-input" type="search" placeholder="Search name or domain" aria-label="Search cookies">
+    </div>
     <div class="view-actions">
       <button id="deleteSelectedCookies" class="btn btn-small" disabled>Delete selected</button>
       <button id="deleteAllCookies" class="btn btn-small btn-danger-ghost">Delete all in scope</button>
     </div>
     <ul id="cookieList" class="entity-list"></ul>
-    <p id="cookiesEmpty" class="empty" hidden>No cookies matched this scope.</p>
+    <p id="cookiesEmpty" class="empty" hidden>No cookies in this scope.</p>
   </main>
 
   <!-- LOCAL STORAGE VIEW -->
-  <main id="localView" hidden>
+  <main id="localView" class="view" hidden>
     <div class="view-head">
-      <button class="link-btn back-btn" data-back>← Back</button>
+      <button class="back-btn" data-back aria-label="Back to site overview">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        Back
+      </button>
       <h2>Local Storage</h2>
       <span id="localCountLabel" class="view-count"></span>
     </div>
-    <p class="hint">Keys for this exact origin. Values stay on this device and are truncated for display.</p>
+    <p class="scope-line" title="Keys for this exact origin. Values stay on this device and are truncated for display.">Keys for this exact origin. Values are shortened for display.</p>
     <div class="view-actions">
       <button id="clearAllLocalBtn" class="btn btn-small btn-danger-ghost">Clear all keys</button>
     </div>
-    <ul id="localList" class="entity-list"></ul>
+    <ul id="localList" class="entity-list entity-list-local"></ul>
     <p id="localEmpty" class="empty" hidden>This origin has no Local Storage entries.</p>
   </main>
 
@@ -118,6 +131,27 @@
       <div class="modal-actions">
         <button id="modalCancel" class="btn btn-small">Cancel</button>
         <button id="modalConfirm" class="btn btn-small btn-danger">Clean</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPORT MODAL -->
+  <div id="exportBackdrop" class="modal-backdrop" hidden>
+    <div class="modal export-modal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+      <h3 id="exportTitle">Export site data</h3>
+      <p id="exportSubtitle" class="modal-sub"></p>
+      <div class="export-options" role="group" aria-label="Data to include">
+        <label class="export-opt"><input type="checkbox" data-export-type="cookies" checked><span class="export-opt-name">Cookies</span><span class="export-opt-note" data-export-note="cookies"></span></label>
+        <label class="export-opt"><input type="checkbox" data-export-type="localStorage" checked><span class="export-opt-name">Local Storage</span><span class="export-opt-note" data-export-note="localStorage"></span></label>
+        <label class="export-opt"><input type="checkbox" data-export-type="sessionStorage" checked><span class="export-opt-name">Session Storage</span><span class="export-opt-note" data-export-note="sessionStorage"></span></label>
+        <label class="export-opt"><input type="checkbox" data-export-type="indexedDB" checked><span class="export-opt-name">IndexedDB</span><span class="export-opt-note" data-export-note="indexedDB"></span></label>
+        <label class="export-opt"><input type="checkbox" data-export-type="cacheStorage" checked><span class="export-opt-name">Cache Storage</span><span class="export-opt-note" data-export-note="cacheStorage"></span></label>
+        <label class="export-opt"><input type="checkbox" data-export-type="serviceWorkers" checked><span class="export-opt-name">Service workers</span><span class="export-opt-note" data-export-note="serviceWorkers"></span></label>
+      </div>
+      <label class="export-values" id="exportValuesRow"><input type="checkbox" id="exportCookieValues"><span>Include cookie values</span></label>
+      <div class="modal-actions">
+        <button id="exportCancel" class="btn btn-small">Cancel</button>
+        <button id="exportConfirm" class="btn btn-small btn-primary">Export ZIP</button>
       </div>
     </div>
   </div>

@@ -183,3 +183,70 @@ test("returned settings cannot mutate the cache through shared arrays", async ()
   assert.ok(!b.protectedCookies.some((p) => p.name === "injected"));
   assert.ok(!b.autoCleanHosts.some((r) => r.host === "evil.test"));
 });
+
+test("small cookie list uses one shared verification read", async () => {
+  const jar = seedJar(6);
+  const { fake, getGetAllCalls } = await setupWithJar(jar);
+  const { deleteCookies } = await import("../../src/core/cookies.js");
+  const targets = jar.filter((c) => c.domain === "shop.example.com").map(meta);
+  const before = getGetAllCalls();
+  const r = await deleteCookies(targets);
+  assert.equal(r.deleted, 6);
+  assert.equal(r.failed.length, 0);
+  assert.equal(getGetAllCalls() - before, 1, "one verification read for the whole list");
+  assert.deepEqual(fake._cookies.map((c) => c.name), ["other"]);
+});
+
+test("inspectPageStorage fails fast with one executeScript on an inaccessible tab", async () => {
+  const { fake } = await setupWithJar([]);
+  let scriptCalls = 0;
+  const origExec = fake.scripting.executeScript.bind(fake.scripting);
+  fake.scripting.executeScript = (details, cb) => { scriptCalls++; return origExec(details, cb); };
+  const { inspectPageStorage } = await import("../../src/core/page-storage.js");
+  const r = await inspectPageStorage(99);
+  assert.equal(r.ok, false);
+  assert.equal(scriptCalls, 1, "no legacy fallback retry after an injection error");
+});
+
+test("unchanged settings saves skip storage writes (including array values)", async () => {
+  const { fake } = await setupWithJar([]);
+  const settings = await import("../../src/shared/settings.js");
+  const current = await settings.loadSettings();
+  let writes = 0;
+  const origSet = fake.storage.local.set.bind(fake.storage.local);
+  fake.storage.local.set = (obj, cb) => { writes++; return origSet(obj, cb); };
+  await settings.saveSettings({ accent: current.accent });
+  assert.equal(writes, 0, "same primitive value must not write");
+  await settings.saveSettings({ protectedCookies: current.protectedCookies });
+  assert.equal(writes, 0, "equal array value must not write");
+  const nextAccent = current.accent === "ember" ? "amber" : "ember";
+  await settings.saveSettings({ accent: nextAccent });
+  assert.equal(writes, 1, "changed value writes once");
+  const protect = [{ name: "session", domain: "shop.example.com" }];
+  await settings.saveSettings({ protectedCookies: protect });
+  assert.equal(writes, 2);
+  await settings.saveSettings({ protectedCookies: protect.map((p) => ({ ...p })) });
+  assert.equal(writes, 2, "equal object array must not write");
+});
+
+test("repeated cleanup history uses one storage read per context", async () => {
+  const { fake } = await setupWithJar([]);
+  const settings = await import("../../src/shared/settings.js");
+  let reads = 0, writes = 0;
+  const origGet = fake.storage.local.get.bind(fake.storage.local);
+  const origSet = fake.storage.local.set.bind(fake.storage.local);
+  fake.storage.local.get = (keys, cb) => { reads++; return origGet(keys, cb); };
+  fake.storage.local.set = (obj, cb) => { writes++; return origSet(obj, cb); };
+  reads = 0; writes = 0;
+  for (let i = 0; i < 5; i++) {
+    await settings.recordCleanup({
+      at: new Date().toISOString(), host: "shop.example.com", scopeLabel: "origin",
+      types: ["cookies"], statuses: { cookies: "ok" }, cookiesDeleted: 1, durationMs: 1,
+    });
+  }
+  assert.equal(reads, 1, "history loaded from storage once, then read from memory");
+  assert.equal(writes, 5, "each cleanup still persists its metadata");
+  const history = await settings.loadHistory();
+  assert.equal(history.length, 5);
+  assert.equal(reads, 1);
+});

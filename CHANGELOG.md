@@ -2,6 +2,54 @@
 
 All notable changes are recorded here. Dates are UTC.
 
+## [1.0.2] - 2026-12-20
+
+### New
+
+- **Copy any item.** Cookie rows and Local Storage rows now have a Copy
+  button. It copies the item name and value, even when the value is hidden
+  in the list.
+- **Export to ZIP.** Open Export from the popup header to choose Cookies,
+  Local Storage, Session Storage, IndexedDB, Cache Storage, or service
+  workers. Cookie values are optional. The ZIP file is saved to your device.
+- **Clearer, smaller popup.** The desktop popup is now a fixed 384 pixels
+  wide with compact rows and clearer labels. It also fits phone screens
+  down to 320 pixels wide.
+- **Simpler Settings.** Related options are grouped together, with clearer
+  defaults for exports, scope, and cookie value display.
+
+### Faster and lighter
+
+- Cookie cleanup now needs fewer browser calls. Each cookie is still
+  checked after deletion, but large and small lists share one check per
+  domain instead of one check per cookie.
+- Cookie deletion now runs in small parallel batches, so large cleanups
+  finish faster without flooding the browser.
+- Auto-clean on tab close now removes cookies in parallel and checks the
+  result. If a cookie survives, you now see a partial result instead of a
+  false success.
+- Background work is now lazy. If auto-clean is off, CrumbOff reads your
+  settings once and does no tab tracking. If auto-clean is on, it tracks
+  only open tabs and saves state less often.
+- Settings changes that do not change any value no longer write to disk.
+- Repeated cleanups read history from memory after the first load. History
+  stays limited to the last 50 entries.
+- Restricted pages now show a clear error after one failed attempt, and
+  older fallback checks have a time limit.
+- Clearing Cache Storage and service workers now limits parallel work.
+
+### Fixed
+
+- Auto-clean now clears saved tab tracking when you turn auto-clean off,
+  and forgets a tab when it navigates away from a normal website.
+- Copy now reads only the cookie you selected.
+- Local Storage clearing refreshes counts with one page check instead of two.
+- Firefox desktop is now verified end to end: install, popup, full cleanup,
+  and background auto-clean all pass in real Firefox.
+
+Permissions are unchanged. CrumbOff still runs only on your device and
+sends no data anywhere.
+
 ## [1.0.1] - 2026-12-16
 
 ### Fixed

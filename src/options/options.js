@@ -82,6 +82,12 @@ async function init() {
       await trySave({ defaultScope: r.value });
     });
   });
+  const presetSelect = document.querySelector("#presetSelect");
+  const presetValues = ["all", "quick", "cookies", "none"];
+  presetSelect.value = presetValues.includes(s.presetOnOpen) ? s.presetOnOpen : "all";
+  presetSelect.addEventListener("change", async () => {
+    await trySave({ presetOnOpen: presetSelect.value });
+  });
   const confirmToggle = document.querySelector("#confirmToggle");
   confirmToggle.checked = s.confirmBeforeClean !== false;
   confirmToggle.addEventListener("change", async () => {
@@ -91,6 +97,11 @@ async function init() {
   valuesToggle.checked = !!s.showCookieValues;
   valuesToggle.addEventListener("change", async () => {
     await trySave({ showCookieValues: valuesToggle.checked });
+  });
+  const exportValuesToggle = document.querySelector("#exportValuesToggle");
+  exportValuesToggle.checked = !!s.exportIncludeCookieValues;
+  exportValuesToggle.addEventListener("change", async () => {
+    await trySave({ exportIncludeCookieValues: exportValuesToggle.checked });
   });
   const accent = document.querySelector("#accentSelect");
   accent.value = s.accent || "amber";

@@ -72,7 +72,7 @@ async function queryCookies(baseQuery) {
  * Partitioned cookies are included when the browser returns them;
  * partitionKey is preserved verbatim.
  */
-export async function listCookies(site, scope, { includeValues = false, storeId = null } = {}) {
+export async function listCookies(site, scope, { includeValues = false, storeId = null, name = null } = {}) {
   const queryDomain = scope.mode === "domain"
     ? stripHostBrackets(scope.domain || suggestRegistrableDomain(site.hostname))
     : stripHostBrackets(site.hostname);
@@ -101,6 +101,9 @@ export async function listCookies(site, scope, { includeValues = false, storeId 
     ? { domain: queryDomain }
     : { url: siteQueryUrl(site) };
   if (storeId) baseQuery.storeId = storeId;
+  // Optional exact name filter: used by Copy to avoid transferring every
+  // cookie value when only one cookie is needed.
+  if (typeof name === "string" && name.length > 0) baseQuery.name = name;
   let all;
   try {
     all = await queryCookies(baseQuery);
@@ -191,15 +194,6 @@ function partitionKeyPart(pk) {
     : "";
 }
 
-const BATCH_VERIFY_THRESHOLD = 25;
-
-/**
- * Delete cookies. Small lists get per-cookie verification (remove +
- * re-read). Large lists use one shared verification pass: every remove
- * result is checked, then a single getAll confirms no survivors remain;
- * any survivor is reported as failed by name. Same honesty, O(1)
- * verification reads instead of O(n).
- */
 /**
  * Order-preserving concurrent map with a worker pool. Cookie removes
  * are independent IPC round-trips; running them one-at-a-time made a
@@ -220,21 +214,17 @@ async function mapConcurrent(items, limit, fn) {
   return out;
 }
 
-const SMALL_CONCURRENCY = 8;
-const BATCH_CONCURRENCY = 16;
+const COOKIE_CONCURRENCY = 16;
 
+/**
+ * Delete cookies. Every list size uses one shared verification pass:
+ * each remove result is checked, then one getAll per (domain, store)
+ * confirms no survivors remain. Any survivor is reported as failed by
+ * name. Same honesty as per-cookie verification with O(1) reads per
+ * affected domain instead of one read per cookie.
+ */
 export async function deleteCookies(cookies) {
-  if (cookies.length <= BATCH_VERIFY_THRESHOLD) {
-    const results = await mapConcurrent(cookies, SMALL_CONCURRENCY, async (cookie) => {
-      const r = await deleteCookie(cookie);
-      return { ok: r.ok, name: r.name, message: r.message ?? null };
-    });
-    return {
-      deleted: results.filter((r) => r.ok).length,
-      failed: results.filter((r) => !r.ok),
-      results,
-    };
-  }
+  if (cookies.length === 0) return { deleted: 0, failed: [], results: [] };
   // Uniform result shape {ok, name, message} for every entry: stable
   // hidden classes for the hot loop (web.dev V8 guidance), no fields
   // added or deleted after creation.
@@ -245,7 +235,7 @@ export async function deleteCookies(cookies) {
   // partitioned cookie next to an unpartitioned one). Keying on less
   // made one survivor flip only the last entry and overcount deletions.
   const keyOf = (c) => `${c.name}|${stripHostBrackets(stripLeadingDot(c.domain || "")).toLowerCase()}|${c.path || "/"}|${c.storeId || ""}|${partitionKeyPart(c.partitionKey ?? null)}`;
-  const entries = await mapConcurrent(cookies, BATCH_CONCURRENCY, async (cookie) => {
+  const entries = await mapConcurrent(cookies, COOKIE_CONCURRENCY, async (cookie) => {
     try {
       const details = { url: buildCookieRemoveUrl(cookie), name: cookie.name };
       if (cookie.storeId) details.storeId = cookie.storeId;
